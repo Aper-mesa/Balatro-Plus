@@ -4657,14 +4657,14 @@ function Card:highlight(is_higlighted)
     end
 end
 
-function Card:click() 
+function Card:click(silent_selection)
     if self.area and self.area:can_highlight(self) then
         if (self.area == G.hand) and (G.STATE == G.STATES.HAND_PLAYED) then return end
         if self.highlighted ~= true then 
-            self.area:add_to_highlighted(self)
+            self.area:add_to_highlighted(self, silent_selection)
         else
             self.area:remove_from_highlighted(self)
-            play_sound('cardSlide2', nil, 0.3)
+            if not silent_selection then play_sound('cardSlide2', nil, 0.3) end
         end
     end
     if self.area and self.area == G.deck and self.area.cards[1] == self then 

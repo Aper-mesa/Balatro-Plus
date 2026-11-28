@@ -268,6 +268,7 @@ function Node:hover()
     if self.config and self.config.h_popup then
         if not self.children.h_popup then 
             self.config.h_popup_config.instance_type = 'POPUP'
+            self.config.h_popup_config.ai_private = true -- Spectator tooltips duplicate the logical card/button descriptions.
             self.children.h_popup = UIBox{
                 definition = self.config.h_popup,
                 config = self.config.h_popup_config,

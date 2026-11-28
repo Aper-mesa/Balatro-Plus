@@ -1356,6 +1356,13 @@ G.FUNCS.overlay_menu  = function(args)
 end
 
 --Removes the overlay menu if one exists, unpauses the game, and saves the settings to file
+G.FUNCS.continue_endless = function()
+  if not BALATRO_AI.at_win() then return end
+  BALATRO_AI.waiting_for_player = nil
+  G.FUNCS.exit_overlay_menu()
+  if BALATRO_AI.active then love.mouse.setVisible(false) end
+end
+
 G.FUNCS.exit_overlay_menu = function()
   if not G.OVERLAY_MENU then return end
   G.CONTROLLER.locks.frame_set = true
@@ -1395,6 +1402,10 @@ G.FUNCS.bp_start_ai = function()
   if BALATRO_AI.active then return end
   G.FUNCS.exit_overlay_menu()
   BALATRO_AI.toggle()
+end
+
+G.FUNCS.bp_model_settings = function()
+  if not BALATRO_AI.active then BALATRO_AI.settings.open() end
 end
 
 -- Restart the current phase from the last checkpoint (start of the current

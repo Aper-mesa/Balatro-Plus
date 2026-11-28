@@ -174,11 +174,7 @@ function Controller:set_cursor_position()
         end
 
         --Set the position of the cursor to the love position of the mouse, derive cursor transform from that
-        if BALATRO_AI.active and not BALATRO_AI.at_win() then
-            self.cursor_position.x, self.cursor_position.y = BALATRO_AI.x, BALATRO_AI.y
-        else
-            self.cursor_position.x, self.cursor_position.y = love.mouse.getPosition()
-        end
+        self.cursor_position.x, self.cursor_position.y = love.mouse.getPosition()
         G.CURSOR.T.x = self.cursor_position.x/(G.TILESCALE*G.TILESIZE)
         G.CURSOR.T.y = self.cursor_position.y/(G.TILESCALE*G.TILESIZE)
         G.CURSOR.VT.x = G.CURSOR.T.x
@@ -955,10 +951,30 @@ function Controller:button_release(button)
     self.released_buttons[button] = true
 end
 
+-- Transfer ownership without replaying a human click, drop or held-key shortcut.
+function Controller:cancel_player_input()
+    self.pressed_keys, self.held_keys, self.released_keys, self.held_key_times = {}, {}, {}, {}
+    self.pressed_buttons, self.held_buttons, self.released_buttons, self.held_button_times = {}, {}, {}, {}
+    self.L_cursor_queue, self.is_cursor_down = nil, false
+    self.cursor_down.target, self.cursor_down.handled = nil, true
+    self.cursor_up.target, self.cursor_up.handled = nil, true
+    self.clicked.target, self.clicked.handled = nil, true
+    self.released_on.target, self.released_on.handled = nil, true
+    for _, registry in pairs(self.button_registry) do
+        for _, binding in ipairs(registry) do binding.click = nil end
+    end
+    if self.dragging.target then
+        self.dragging.target:stop_drag()
+        self.dragging.target.states.drag.is = false
+    end
+    self.dragging.target, self.dragging.prev_target, self.dragging.handled = nil, nil, true
+end
+
 function Controller:get_cursor_collision(cursor_trans)
     self.collision_list = EMPTY(self.collision_list)
     self.nodes_at_cursor = EMPTY(self.nodes_at_cursor)
     
+    if BALATRO_AI.headless then return end
     if self.COYOTE_FOCUS then return end 
     if self.dragging.target then 
         self.dragging.target.states.collide.is = true
@@ -1022,7 +1038,8 @@ end
 function Controller:queue_L_cursor_press(x, y)
     if self.locks.frame then return end
     if G.STATE == G.STATES.SPLASH then 
-        self:key_press('escape')
+        -- A mouse click skips the splash once. No physical Escape release will follow it.
+        self.pressed_keys.escape = true
     end
     self.L_cursor_queue = {x = x, y = y}
 end

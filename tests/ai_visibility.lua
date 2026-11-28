@@ -7,7 +7,8 @@ local secret = setmetatable({}, {__index = private})
 love = {graphics = {getWidth = function() return 800 end, getHeight = function() return 600 end}}
 G = {
     TILESIZE = 1, TILESCALE = 1, DRAW_HASH = {}, STATES = {SELECTING_HAND = 1}, STATE = 1,
-    hand = {cards = {}}, deck = secret, GAME = secret, discard = secret,
+    hand = {cards = {}}, deck = secret, discard = secret,
+    GAME = setmetatable({current_round={discards_left=2}}, {__index=private}),
     pack_cards = {REMOVED = true}, -- removed areas may still be referenced between phases
 }
 
@@ -18,9 +19,7 @@ local function add_card(x)
         config = {center = {set = "Default"}}, ability = {}, base = {value="Ace", suit="Spades"},
         states = {visible=true, hover={can=true}, collide={can=true}, drag={is=false}},
     }
-    function card:collides_with_point(p)
-        return p.x >= self.T.x and p.x <= self.T.x+self.T.w and p.y >= 50 and p.y <= 110
-    end
+    card.collides_with_point = private
     table.insert(G.hand.cards, card)
     table.insert(G.DRAW_HASH, card)
     return card
@@ -36,14 +35,17 @@ back.sprite_facing, back.base, back.ability = "back", secret, secret
 back.generate_UIBox_ability_table = private
 local stone = add_card(140)
 stone.ability.effect, stone.base = "Stone Card", secret
-local covered = add_card(220)
-covered.base = secret
-add_card(220) -- opaque card above the same hit area
-local offscreen = add_card(1000)
-offscreen.base = secret
+local hidden = add_card(220)
+hidden.base, hidden.states.visible = secret, false
+add_card(20) -- same position as hand1, still a distinct logical slot
+local removed = add_card(1000)
+removed.base, removed.REMOVED = secret, true
 local unknown = add_card(300)
 unknown.config.center = {name="unseen identity", set="Joker", discovered=false}
 unknown.children = {}
+local offer = add_card(350)
+offer.config.center = {name="Visible artwork", set="Joker", discovered=false}
+offer.children, offer.bypass_discovery_center = {}, true
 view.words = {"Hands 4"}
 local frame = {}
 local text = view.snapshot(frame)
@@ -53,6 +55,9 @@ assert(text:find("hand2=face down / obscured", 1, true))
 assert(text:find("hand3=Stone Card", 1, true))
 assert(not frame.targets.hand4 and frame.targets.hand5 and not frame.targets.hand6)
 assert(text:find("undiscovered Joker", 1, true) and not text:find("unseen identity", 1, true))
+assert(text:find("Visible artwork", 1, true))
+G.GAME.current_round.discards_left = 0
+assert(view.snapshot(frame):find("No discards left", 1, true))
 G.OVERLAY_MENU = {}
 view.snapshot(frame)
 assert(not next(frame.targets), "background cards exposed through an overlay")

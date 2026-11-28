@@ -1,4 +1,4 @@
-function win_game()
+function win_game(ai_result)
     if not G.GAME.seeded and not G.GAME.challenge then
         set_joker_win()
         set_deck_win()
@@ -38,6 +38,7 @@ function win_game()
                 config = {no_esc = true}
             }
             G.OVERLAY_MENU.ai_win = true
+            G.OVERLAY_MENU.ai_result = ai_result
             local Jimbo = nil
 
             G.E_MANAGER:add_event(Event({
@@ -155,6 +156,7 @@ function end_round()
                 check_for_unlock({type = 'round_win'})
                 set_joker_usage()
                 if game_won and not G.GAME.win_notified then
+                    local ai_result = BALATRO_AI.run_stats()
                     G.GAME.win_notified = true
                     G.E_MANAGER:add_event(Event({
                         trigger = 'immediate',
@@ -162,7 +164,7 @@ function end_round()
                         blockable = false,
                         func = (function()
                             if G.STATE == G.STATES.ROUND_EVAL then 
-                                win_game()
+                                win_game(ai_result)
                                 G.GAME.won = true
                                 return true
                             end

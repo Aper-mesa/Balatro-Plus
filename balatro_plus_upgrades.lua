@@ -38,6 +38,7 @@ S("j_mystic_summit", {extra = {mult = 30}})
 S("j_loyalty_card", {extra = {every = 4}})
 S("j_8_ball", {extra = 3})
 U.j_misprint = {
+    preview_text_en = {"Randomly adds +0 to +46 Mult."},
     ability = {extra = {max = 46}},
     preview_text = {
         "随机获得 +0 到 +46 倍率",
@@ -54,10 +55,11 @@ S("j_even_steven", {extra = 6})
 S("j_odd_todd", {extra = 61})
 S("j_scholar", {extra = {mult = 6, chips = 30}})
 U.j_business = {
+    text_en = {"Scored {C:attention}face cards{} have a", "{C:green}#1# in #2#{} chance to earn {C:money}$3{}."},
     ability = {bp_dollars = 3},
     text = {
         "打出的人头牌在计分时",
-        "有{C:green}1/2{}的几率",
+        "有{C:green}#1#/#2#{}的几率",
         "获得{C:money}$3{}",
     },
 }
@@ -211,6 +213,8 @@ U.j_loyalty_card = {
 -- ---------------------------------------------------------------------------
 
 U.j_stencil = {
+    text_en = {"{X:mult,C:white}X1.25{} Mult per empty Joker slot.", "{C:attention}Joker Stencil{} counts as empty.",
+        "{C:inactive}(Currently {X:mult,C:white}X#1#{C:inactive} Mult)"},
     ability = {bp_per_slot = 1.25},
     text = {
         "每个空的{C:attention}小丑牌{}槽位",
@@ -236,6 +240,8 @@ U.j_stencil = {
 }
 
 U.j_ceremonial = {
+    text_en = {"When a Blind is selected, destroy", "the Joker to the right and permanently",
+        "gain {C:mult}Mult{} equal to {C:attention}3 times{} its sell value.", "{C:inactive}(Currently {C:mult}+#1#{C:inactive} Mult)"},
     ability = {bp_sell_mult = 3},
     text = {
         "在选择{C:attention}盲注{}时",
@@ -248,6 +254,8 @@ U.j_ceremonial = {
 }
 
 U.j_marble = {
+    text_en = {"When a Blind is selected, add a", "{C:attention}Stone Card{} to your deck.",
+        "It has a {C:green}1 in 4{} chance to have a seal."},
     text = {
         "选择{C:attention}盲注{}后",
         "牌组中会添加",
@@ -256,6 +264,7 @@ U.j_marble = {
 }
 
 U.j_dusk = {
+    text_en = {"Retrigger all played cards on the", "{C:attention}last two hands{} of each round."},
     ability = {bp_last_hands = 1},
     text = {
         "每回合的",
@@ -265,6 +274,7 @@ U.j_dusk = {
 }
 
 U.j_raised_fist = {
+    text_en = {"Adds {C:attention}3 times{} the rank of the", "lowest ranked card held in hand to Mult."},
     ability = {bp_mult = 3},
     text = {
         "将留在手牌中点数{C:attention}最小{}牌",
@@ -274,6 +284,7 @@ U.j_raised_fist = {
 }
 
 U.j_hack = {
+    text_en = {"Retrigger each played", "{C:attention}2, 3, 4, 5 or 6{}."},
     text = {
         "重新触发",
         "所有打出的",
@@ -282,6 +293,8 @@ U.j_hack = {
 }
 
 U.j_supernova = {
+    text_en = {"Adds to Mult {C:attention}twice{} the number", "of times the played poker hand",
+        "has been played this run."},
     ability = {bp_mult = 2},
     text = {
         "将{C:attention}牌型{}在本赛局内",
@@ -291,11 +304,13 @@ U.j_supernova = {
 }
 
 U.j_ride_the_bus = {
+    text_en = {"Gain {C:mult}+#1#{} Mult per hand with", "no scoring face cards. Keep accumulated",
+        "Mult when a face card scores.", "{C:inactive}(Currently {C:mult}+#2#{C:inactive} Mult)"},
     ability = {extra = 2},
     text = {
-        "连续打出没有",
-        "计分{C:attention}人头牌{}的牌时",
+        "打出的牌中没有计分{C:attention}人头牌{}时",
         "这张小丑牌获得{C:mult}+#1#{}倍率",
+        "人头牌计分时保留已有倍率",
         "{C:inactive}（当前为{C:mult}+#2#{C:inactive}倍率）",
     },
     loc_vars = function(card) return {card.ability.extra, card.ability.mult} end,
@@ -303,6 +318,8 @@ U.j_ride_the_bus = {
 }
 
 U.j_sixth_sense = {
+    text_en = {"If the first hand of the round is a", "single {C:attention}6{}, there is a {C:green}1 in 2{} chance",
+        "to destroy it and create a {C:spectral}Spectral{} card.", "{C:inactive}(Must have room)"},
     text = {
         "如果回合的{C:attention}第一次出牌{}",
         "是一张单独的{C:attention}6{}",
@@ -312,6 +329,8 @@ U.j_sixth_sense = {
 }
 
 U.j_superposition = {
+    text_en = {"If your hand contains an {C:attention}Ace{} and",
+        "a {C:attention}Straight{}, create a {C:tarot}Tarot{} or {C:spectral}Spectral{} card.", "{C:inactive}(Must have room)"},
     text = {
         "如果打出的牌中包含",
         "一张{C:attention}A{}和一个{C:attention}顺子{}",
@@ -321,6 +340,7 @@ U.j_superposition = {
 }
 
 U.j_shortcut = {
+    text_en = {"Straights can skip up to {C:attention}2 ranks{}", "between consecutive scoring cards."},
     text = {
         "让{C:attention}顺子{}可以",
         "相隔{C:attention}2个点数{}组成",
@@ -329,6 +349,7 @@ U.j_shortcut = {
 }
 
 U.j_riff_raff = {
+    text_en = {"When a Blind is selected, create", "{C:attention}#1#{} Common or Uncommon Jokers.", "{C:inactive}(Must have room)"},
     text = {
         "在选择{C:attention}盲注{}时",
         "生成{C:attention}#1#张{C:blue}普通或罕见{C:attention}小丑牌",
@@ -338,6 +359,7 @@ U.j_riff_raff = {
 }
 
 U.j_mr_bones = {
+    text_en = {"Prevents death if chips scored", "reach at least {C:attention}20%{} of the target.", "{C:red}Self destructs{}"},
     text = {
         "如果最终得到的",
         "筹码至少是",
@@ -348,6 +370,8 @@ U.j_mr_bones = {
 }
 
 U.j_swashbuckler = {
+    text_en = {"Adds {C:attention}1.5 times{} the total sell value", "of all other Jokers to Mult.",
+        "{C:inactive}(Currently {C:mult}+#1#{C:inactive} Mult)"},
     ability = {bp_sell_factor = 1.5},
     text = {
         "将拥有的所有其他",
@@ -359,6 +383,8 @@ U.j_swashbuckler = {
 }
 
 U.j_invisible = {
+    text_en = {"After {C:attention}#1#{} rounds, sell this card", "and choose a Joker to duplicate.",
+        "{C:inactive}(Currently {C:attention}#2#/#1#{C:inactive})"},
     text = {
         "经过{C:attention}#1#{}个回合后",
         "售出此卡牌可以",
@@ -369,6 +395,7 @@ U.j_invisible = {
 }
 
 U.j_cartomancer = {
+    text_en = {"When a Blind is selected or skipped,", "create a {C:tarot}Tarot{} card.", "{C:inactive}(Must have room)"},
     text = {
         "在选择{C:attention}盲注{}或跳过盲注时",
         "生成一张{C:tarot}塔罗牌{}",
@@ -377,6 +404,7 @@ U.j_cartomancer = {
 }
 
 U.j_astronomer = {
+    text_en = {"All {C:planet}Planet{} cards are free.", "Earn {C:money}$1{} when opening a Celestial Pack."},
     text = {
         "所有{C:planet}星球牌{}都{C:attention}免费，",
         "打开{C:planet}天体补充包{}得到{C:money}$1",
@@ -405,6 +433,7 @@ U.j_astronomer = {
 }
 
 U.j_to_the_moon = {
+    text_en = {"Earn an extra {C:money}$#1#{} in interest", "per {C:money}$4{} held at the end of the round."},
     text = {
         "回合结束时",
         "每拥有{C:money}$4{}",
@@ -414,6 +443,7 @@ U.j_to_the_moon = {
 }
 
 U.j_hallucination = {
+    text_en = {"{C:green}2 in 3{} chance to create a {C:tarot}Tarot{}", "card when opening any Booster Pack.", "{C:inactive}(Must have room)"},
     text = {
         "打开任一{C:attention}补充包{}时",
         "有{C:green}2/3{}几率",
@@ -423,6 +453,7 @@ U.j_hallucination = {
 }
 
 U.j_bloodstone = {
+    text_en = {"Scored {C:hearts}Hearts{} have a {C:green}2 in 3{}", "chance to give {X:mult,C:white}X1.5{} Mult."},
     text = {
         "打出的",
         "{C:hearts}红桃{}花色牌",

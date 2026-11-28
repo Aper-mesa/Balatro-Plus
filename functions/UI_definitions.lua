@@ -2344,8 +2344,19 @@ end
 
 function G.UIDEF.settings_tab(tab)
   if tab == 'Game' then
+    local speeds = {0.5, 1, 2, 4, 8, 16}
+    local selected_speed = 2
+    for index, speed in ipairs(speeds) do
+      if speed == G.SETTINGS.GAMESPEED then
+        selected_speed = index
+        break
+      end
+    end
     return {n=G.UIT.ROOT, config={align = "cm", padding = 0.05, colour = G.C.CLEAR}, nodes={
-      create_option_cycle({label = localize('b_set_gamespeed'),scale = 0.8, options = {0.5, 1, 2, 4}, opt_callback = 'change_gamespeed', current_option = (G.SETTINGS.GAMESPEED == 0.5 and 1 or G.SETTINGS.GAMESPEED == 4 and 4 or G.SETTINGS.GAMESPEED + 1)}),
+      create_option_cycle({label = localize('b_set_gamespeed'),scale = 0.8, options = speeds, opt_callback = 'change_gamespeed', current_option = selected_speed}),
+      not BALATRO_AI.active and BALATRO_AI.settings.available() and UIBox_button({
+        label = {G.SETTINGS.language:match("^zh") and "模型接管设置" or "Model control settings"},
+        button = "bp_model_settings", colour = G.C.BLUE, minh = 0.55, scale = 0.36}) or nil,
       create_option_cycle({w = 5, label = localize('b_set_play_discard_pos'),scale = 0.8, options = localize('ml_play_discard_pos_opt'), opt_callback = 'change_play_discard_position', current_option = (G.SETTINGS.play_button_pos)}),
       G.F_RUMBLE and create_toggle({label = localize('b_set_rumble'), ref_table = G.SETTINGS, ref_value = 'rumble'}) or nil,
       create_slider({label = localize('b_set_screenshake'),w = 4, h = 0.4, ref_table = G.SETTINGS, ref_value = 'screenshake', min = 0, max = 100}),
@@ -2828,7 +2839,7 @@ function create_UIBox_win()
       }}
     }},
     {n=G.UIT.R, config={align = "cm", padding = 0.08}, nodes={
-      UIBox_button({button = 'exit_overlay_menu', label = {localize('b_endless')}, minw = 6.5, maxw = 5, minh = 1.2, scale = 0.7, shadow = true, colour = G.C.BLUE, focus_args = {nav = 'wide', button = 'x',set_button_pip = true}}),
+      UIBox_button({button = 'continue_endless', label = {localize('b_endless')}, minw = 6.5, maxw = 5, minh = 1.2, scale = 0.7, shadow = true, colour = G.C.BLUE, focus_args = {nav = 'wide', button = 'x',set_button_pip = true}}),
     }},
   }}
   }}

@@ -21,7 +21,7 @@ local function parse(line)
     local req = {id = id, expires = expires}
     if command == "state" then req.kind = command; return req end
     local tag_frame, op, arg = command:match("^(%x+) (%a+) ([%w_,%-]+)$")
-    if valid_id(tag_frame) and (op == "choose" or op == "adjust" or op == "write" or op == "play" or op == "discard" or op == "reorder") then
+    if valid_id(tag_frame) and (op == "choose" or op == "adjust" or op == "write" or op == "play" or op == "discard" or op == "reorder" or op == "select") then
         req.kind, req.frame, req.arg = op, tag_frame, arg
         return req
     end

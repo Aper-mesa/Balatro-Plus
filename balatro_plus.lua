@@ -163,13 +163,14 @@ function BP.inject_localization()
         for key, def in pairs(BP.JOKER_UPGRADES) do
             local base = joker_loc[key]
             if base and def.text then
+                local lines = G.SETTINGS.language == "en-us" and def.text_en or def.text
                 local entry = {
                     name = base.name,
                     name_parsed = base.name_parsed,
-                    text = def.text,
+                    text = lines,
                     text_parsed = {},
                 }
-                for _, line in ipairs(def.text) do
+                for _, line in ipairs(lines) do
                     entry.text_parsed[#entry.text_parsed + 1] = loc_parse_string(line)
                 end
                 joker_loc[key .. "_bp"] = entry
@@ -456,6 +457,7 @@ function BP.clear_hover_tooltips()
 end
 
 function BP.enter_upgrade_mode()
+    if BALATRO_AI.active and not BALATRO_AI.allow_joker_upgrades then return end
     if BP.upgrade_mode then return end
     BP.upgrade_mode = true
     BP.shop_button_label = bp_localize("bp_cancel_upgrade")
@@ -601,7 +603,8 @@ function BP.open_upgrade_preview(card)
 
     local effect_designed = BP.has_effect_design(def)
     if def and def.preview_text then
-        upgraded_nodes = BP.build_plain_desc_nodes(def.preview_text)
+        local lines = G.SETTINGS.language == "en-us" and def.preview_text_en or def.preview_text
+        upgraded_nodes = BP.build_plain_desc_nodes(lines)
     elseif def and def.text then
         local vars = (def.preview_loc_vars and def.preview_loc_vars(card))
             or (def.loc_vars and def.loc_vars(card))
@@ -728,6 +731,7 @@ function BP.apply_upgrade(card)
 end
 
 G.FUNCS.bp_confirm_upgrade = function(e)
+    if BALATRO_AI.active and not BALATRO_AI.allow_joker_upgrades then return end
     local card = BP.preview_card
     if not card or not BP.is_upgradable(card) then
         G.FUNCS.bp_close_preview(e)
@@ -791,13 +795,13 @@ end
 -- upgrade mode opens the preview directly, which is simpler and avoids
 -- fighting with the normal highlight/sell behaviour.
 local bp_card_click = Card.click
-function Card:click()
+function Card:click(silent_selection)
     if BP.upgrade_mode and G.STATE == G.STATES.SHOP and self.area == G.jokers
         and self.ability and self.ability.set == "Joker" then
         BP.open_upgrade_preview(self)
         return
     end
-    return bp_card_click(self)
+    return bp_card_click(self, silent_selection)
 end
 
 -- ---------------------------------------------------------------------------

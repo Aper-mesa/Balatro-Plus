@@ -3,16 +3,43 @@ local V = require "engine/ai_table"
 AI.table_view = V
 local worker, requests, responses, stopping
 local serial = 0
-local frame, gesture, capture, plan, notice, notice_until
+local model_session, status_timer
+local run_serial = 0
+local frame, capture, notice, notice_until
+local first_table
+
+local function publish_log_run()
+    -- Private routing for the local logger. Never include this in the model's table.
+    love.filesystem.createDirectory("balatro-ai")
+    local run = G.STAGE == G.STAGES.RUN and G.GAME.bp_log_run or "menu"
+    local metadata = run ~= "menu" and (" "..G.GAME.pseudorandom.seed.." "..G.GAME.stake.." "..G.GAME.selected_back.effect.center.key) or ""
+    return love.filesystem.write("balatro-ai/log-run", model_session.." "..run..metadata.."\n")
+end
+
+function AI.on_run_start()
+    if AI.headless then return end
+    if not G.GAME.bp_log_run then
+        run_serial = run_serial + 1
+        G.GAME.bp_log_run = string.format("%d-%.0f-%d", os.time(), love.timer.getTime()*1000000, run_serial)
+    end
+    if model_session and not publish_log_run() then AI.stop() end
+end
 
 function AI.at_win()
     return type(G.OVERLAY_MENU) == "table" and G.OVERLAY_MENU.ai_win
 end
 
+function AI.run_stats()
+    if AI.at_win() and G.OVERLAY_MENU.ai_result then return G.OVERLAY_MENU.ai_result end
+    return {ante=G.GAME.round_resets.ante, round=G.GAME.round, score=G.GAME.chips,
+        hands=G.GAME.hands_played or 0, discarded=G.GAME.round_scores.cards_discarded.amt or 0,
+        money=G.GAME.dollars}
+end
+
 function AI.result(status)
+    local s = AI.run_stats()
     return string.format("%s | Ante %d | Round %d | Score %s | Hands played %d | Cards discarded %d | Money $%s",
-        status, G.GAME.round_resets.ante, G.GAME.round, tostring(G.GAME.chips),
-        G.GAME.hands_played or 0, G.GAME.round_scores.cards_discarded.amt or 0, tostring(G.GAME.dollars))
+        status, s.ante, s.round, tostring(s.score), s.hands, s.discarded, tostring(s.money))
 end
 
 local function message(text)
@@ -24,24 +51,13 @@ function AI.playable()
         and not G.debug_tools
 end
 
-local function cancel_press()
-    local c = G.CONTROLLER
-    c.L_cursor_queue = nil
-    c.cursor_down.handled, c.cursor_up.handled = true, true
-    c.cursor_down.target, c.is_cursor_down = nil, false
-    if c.dragging.target then
-        c.dragging.target:stop_drag()
-        c.dragging.target.states.drag.is = false
-        c.dragging.target = nil
-    end
-end
-
 function AI.stop()
     if not AI.active then return end
     AI.active = false
+    model_session = nil
+    AI.waiting_for_player = nil
     stopping:push(true)
-    if gesture and gesture.held then cancel_press() end
-    frame, gesture, capture, plan, V.words, V.captions = nil, nil, nil, nil, nil, nil
+    frame, capture, V.words, V.captions = nil, nil, nil, nil
     love.mouse.setVisible(G.CONTROLLER.HID.mouse)
 end
 
@@ -56,25 +72,43 @@ function AI.toggle()
         message("AI / MCP: wait for the game screen")
         return
     end
-    local c = G.CONTROLLER
-    if (worker and worker:isRunning()) or c.is_cursor_down or next(c.held_keys) or next(c.held_buttons) then
-        message("AI / MCP: try again in a moment")
-        return
-    end
+    -- An inactive previous session has already been signalled to stop. Let it finish
+    -- removing its mailbox before starting another one in the same directory.
+    if worker and worker:isRunning() then worker:wait() end
     requests, responses, stopping = love.thread.newChannel(), love.thread.newChannel(), love.thread.newChannel()
+    first_table = true
     if AI.headless then
-        AI.active, AI.x, AI.y = true, -100, -100
+        AI.allow_joker_upgrades = os.getenv("BALATRO_AI_JOKER_UPGRADES") == "1"
+        AI.active = true
         return requests, responses
     end
     worker = love.thread.newThread("engine/ai_bridge.lua")
     serial = serial + 1
     local session = string.format("%d-%.0f-%d", os.time(), love.timer.getTime()*1000000, serial)
+    local integrated = false
+    AI.allow_joker_upgrades = false
+    if love.system.getOS() == "Windows" and love.filesystem.getInfo("balatro-model.dat") then
+        local ok, mode, _, _, _, _, upgrades = pcall(function() return require("engine/model_windows").read() end)
+        if not ok then message("AI: open model settings and save again"); return end
+        integrated = mode == "api"
+        AI.allow_joker_upgrades = upgrades
+    end
+    if not AI.allow_joker_upgrades and BP.upgrade_mode then
+        if BP.preview_card and G.OVERLAY_MENU then G.FUNCS.bp_close_preview() end
+        BP.exit_upgrade_mode()
+    end
     worker:start(session, requests, responses, stopping)
-    AI.x, AI.y = love.mouse.getPosition()
+    G.CONTROLLER:cancel_player_input()
     G.CONTROLLER:set_HID_flags("mouse")
-    love.mouse.setVisible(false)
+    love.mouse.setVisible(true)
     AI.active = true
     notice = nil
+    if integrated then
+        model_session, status_timer = session, 0
+        if not publish_log_run() then AI.stop(); message("AI: cannot write to the game save directory"); return end
+        local ok, started = pcall(function() return require("engine/model_windows").launch(session) end)
+        if not ok or not started then AI.stop(); message("AI: could not start balatro_mcp.exe") end
+    end
 end
 
 function AI.thread_error(thread)
@@ -86,212 +120,145 @@ end
 
 -- Only physical input goes through the event pump. F8 always belongs to the player.
 function AI.owns_event(name, key)
-    if not AI.active or AI.at_win() then return false end
+    if not AI.active or name == "mousemoved" then return false end
     if (name == "keypressed" or name == "keyreleased") and key == "f8" then return false end
     return name:match("^mouse") or name:match("^touch") or name:match("^gamepad")
         or name:match("^joystick") or name:match("^key") or name:match("^text") or name == "wheelmoved"
 end
 
 local function same_view(view)
-    local w, h = love.graphics.getDimensions()
-    return view.state == G.STATE and view.overlay == G.OVERLAY_MENU and view.run == G.GAME
-        and view.w == w and view.h == h and not G.screenwipe
+    return view.state == G.STATE and view.overlay == G.OVERLAY_MENU and view.run == G.GAME and not G.screenwipe
 end
 
 local function finish(status)
-    gesture = nil
-    if status == "ok" and plan then return end
-    plan = nil
     responses:push({status = status})
 end
 
-local function target_gesture(view, target, kind, expires)
-    local x, y = V.point(target)
-    if not x then finish("unavailable"); return end
-    gesture = {view = view, target = target, kind = kind, expires = expires, phase = "move", elapsed = 0,
-        button = V.action(target), sx = AI.x, sy = AI.y, x = x, y = y}
+local function available(node)
+    if not V.targetable(node) then return false end
+    for _, current in ipairs(G.DRAW_HASH) do
+        if current == node then return true end
+    end
+    return false
 end
 
--- A hand command is a sequence of real clicks tied to the observed card
--- objects. Never submit unless the resulting highlights match the entire request.
 local function hand_plan(req, view)
-    if G.STATE ~= G.STATES.SELECTING_HAND or G.OVERLAY_MENU or not req.arg:match("^%d[%d,]*$") then
+    local select_only = req.kind == "select"
+    local pack = G.STATE == G.STATES.TAROT_PACK or G.STATE == G.STATES.SPECTRAL_PACK or G.STATE == G.STATES.PLANET_PACK
+    if (G.STATE ~= G.STATES.SELECTING_HAND and not (select_only and pack)) or G.OVERLAY_MENU
+        or not G.hand or (not req.arg:match("^%d[%d,]*$") and not (select_only and req.arg == "-")) then
         finish("unavailable"); return
+    end
+    if req.kind == "discard" and G.GAME.current_round.discards_left <= 0 then
+        finish("no_discards"); return
     end
     local wanted, order, clicks = {}, {}, {}
     for index in req.arg:gmatch("%d+") do
         local card = view.targets["hand" .. index]
-        if not card or wanted[card] or card.area ~= G.hand then finish("unavailable"); return end
+        if not available(card) or wanted[card] or card.area ~= G.hand then finish("unavailable"); return end
         wanted[card] = true
         order[#order+1] = card
     end
-    if #order < 1 or #order > math.min(5, G.hand.config.highlighted_limit) then finish("unavailable"); return end
+    if #order > math.min(5, G.hand.config.highlighted_limit) then finish("unavailable"); return end
     for _, card in ipairs(G.hand.highlighted) do
         if not wanted[card] then clicks[#clicks+1] = card end
     end
     for _, card in ipairs(order) do
         if not card.highlighted then clicks[#clicks+1] = card end
     end
-    plan = {view = view, clicks = clicks, order = order, button = req.kind .. "_selected", expires = req.expires}
+    for _, card in ipairs(clicks) do
+        if not available(card) then finish("unavailable"); return end
+    end
+    for i, card in ipairs(clicks) do card:click(i > 1) end
+    if #G.hand.highlighted ~= #order then finish("selection_changed"); return end
+    for _, card in ipairs(order) do
+        if not card.highlighted then finish("selection_changed"); return end
+    end
+    if select_only then finish("ok"); return end
+    local play = req.kind == "play"
+    local button = G.buttons and G.buttons:get_UIE_by_ID(play and "play_button" or "discard_button")
+    if not available(button) then finish("unavailable"); return end
+    G.FUNCS[play and "can_play" or "can_discard"](button)
+    if V.action(button) ~= req.kind.."_selected" then finish("unavailable"); return end
+    button:click()
+    finish("ok")
 end
 
-local function advance_plan()
-    if not same_view(plan.view) or os.time() > plan.expires then finish("view_changed"); return end
-    local card = table.remove(plan.clicks, 1)
-    if card then
-        if card.area ~= G.hand then finish("view_changed"); return end
-        target_gesture(plan.view, card, "click", plan.expires)
-        return
+local function enter_text(target, input)
+    target:click()
+    local hook = G.CONTROLLER.text_input_hook
+    if not hook or not target.children[1] or hook ~= target.children[1].children[1] then
+        finish("unavailable"); return
     end
-    if #G.hand.highlighted ~= #plan.order then finish("selection_changed"); return end
-    for _, expected in ipairs(plan.order) do
-        if expected.area ~= G.hand or not expected.highlighted then finish("selection_changed"); return end
+    local field = hook.config.ref_table
+    if #input > field.max_length then finish("unavailable"); return end
+    for i = 1, field.max_length do G.FUNCS.text_input_key({key = "right"}) end
+    for i = 1, field.max_length do G.FUNCS.text_input_key({key = "backspace"}) end
+    for char in input:gmatch(".") do
+        G.FUNCS.text_input_key({key = char == " " and "space" or char})
     end
-    local p = plan
-    plan = nil
-    for _, node in ipairs(G.DRAW_HASH) do
-        if V.action(node) == p.button then
-            target_gesture(p.view, node, "click", p.expires)
-            return
-        end
-    end
-    finish("unavailable")
-end
-
--- Move, press and release on separate rendered frames. The controller resolves
--- hover, collision, locked buttons, drag targets and card clicks as for a mouse.
-local function advance(dt)
-    local g = gesture
-    if AI.headless and g.phase == "move" then
-        if not same_view(g.view) or not V.point(g.target) or (g.button and V.action(g.target) ~= g.button) then
-            finish("view_changed"); return
-        end
-        if g.dest then
-            local area = g.target.area
-            local src, dst
-            for i, card in ipairs(area.cards) do
-                if card == g.target then src = i end
-                if card == g.dest then dst = i end
-            end
-            if not src or not dst then finish("unavailable"); return end
-            table.insert(area.cards, dst, table.remove(area.cards, src))
-            area:set_ranks()
-            area:align_cards()
-        else
-            g.target:click()
-        end
-        g.phase, g.elapsed = "settle", 1
-    end
-    if g.phase == "settle" then
-        g.elapsed = g.elapsed + dt
-        if g.elapsed >= 0.35 then
-            if g.input then
-                local hook = G.CONTROLLER.text_input_hook
-                if not hook or g.target.REMOVED or not g.target.children[1] or hook ~= g.target.children[1].children[1] then
-                    finish("unavailable"); return
-                end
-                local field = hook.config.ref_table
-                if #g.input > field.max_length then finish("unavailable"); return end
-                for i = 1, field.max_length do G.FUNCS.text_input_key({key = "right"}) end
-                for i = 1, field.max_length do G.FUNCS.text_input_key({key = "backspace"}) end
-                for char in g.input:gmatch(".") do
-                    G.FUNCS.text_input_key({key = char == " " and "space" or char})
-                end
-                G.FUNCS.text_input_key({key = "return"})
-            end
-            finish("ok")
-        end
-        return
-    end
-    if not same_view(g.view) or os.time() > g.expires then
-        if g.held then cancel_press() end
-        finish("view_changed")
-        return
-    end
-    g.elapsed = g.elapsed + dt
-    if g.phase == "move" or g.phase == "drag" then
-        local t = math.min(1, g.elapsed / (g.phase == "drag" and 0.32 or 0.16))
-        AI.x = g.sx + (g.x - g.sx)*t
-        AI.y = g.sy + (g.y - g.sy)*t
-        if t == 1 then
-            if g.phase == "drag" then g.phase = "release"
-            else g.phase = "press" end
-            g.elapsed = 0
-        end
-    elseif g.phase == "press" then
-        local hit = G.CONTROLLER.hovering.target
-        if g.target and hit ~= g.target and not (hit and hit.config and hit.config.button_UIE == g.target) then
-            finish("view_changed")
-            return
-        end
-        if g.button and V.action(g.target) ~= g.button then finish("unavailable"); return end
-        if G.CONTROLLER.locks.frame or (G.CONTROLLER.locked and not G.SETTINGS.paused) then
-            finish("busy")
-            return
-        end
-        love.mousepressed(AI.x, AI.y, 1, false)
-        g.held = true
-        if g.kind == "drag" then
-            g.sx, g.sy, g.x, g.y = AI.x, AI.y, g.tx, g.ty
-            g.phase = "drag"
-        else
-            g.phase = g.held and "release" or "settle"
-        end
-        g.elapsed = 0
-    elseif g.phase == "release" then
-        love.mousereleased(AI.x, AI.y, 1)
-        if G.CONTROLLER.is_cursor_down then
-            cancel_press()
-            finish("busy")
-            return
-        end
-        g.held, g.phase, g.elapsed = false, "settle", 0
-    end
+    G.FUNCS.text_input_key({key = "return"})
+    finish("ok")
 end
 
 function AI.update(dt)
     if not AI.active then return end
+    if model_session then
+        status_timer = status_timer - dt
+        if status_timer <= 0 then
+            status_timer = 0.25
+            local path = "balatro-ai/model-status"
+            local report = love.filesystem.getInfo(path) and love.filesystem.read(path)
+            if report and report:sub(1,#model_session+1) == model_session.." " then
+                local result = report:sub(#model_session+2)
+                AI.stop(); message(result); notice_until = love.timer.getTime()+12
+                return
+            end
+        end
+        if G.STATE == G.STATES.GAME_OVER then AI.stop(); message("AI: Game over"); return end
+    end
     if not AI.playable() then AI.stop(); return end
     if AI.at_win() then
+        AI.waiting_for_player = true
         love.mouse.setVisible(true)
         local req = requests:pop()
         if capture or (req and req.kind == "state") then
-            responses:push({text = AI.result("Won ante 8. Only the player can continue into Endless.")})
-        elseif gesture or plan or req then
+            responses:push({text = AI.result("Won ante 8") .. " | Only the player can continue into Endless."})
+        elseif req then
             responses:push({status = "awaiting_player"})
         end
-        capture, frame, gesture, plan, V.words, V.captions = nil, nil, nil, nil, nil, nil
+        capture, frame, V.words, V.captions = nil, nil, nil, nil
         return
     end
-    if love.window.isMinimized() then
-        if capture or gesture or plan or requests:pop() then
-            if gesture and gesture.held then cancel_press() end
-            finish("minimized")
+    if AI.waiting_for_player then AI.stop(); return end
+    -- Use the same rendered table in the background whenever LÖVE can draw it.
+    if not AI.headless and (not love.graphics.isActive() or love.graphics.getWidth() == 0 or love.graphics.getHeight() == 0) then
+        if capture or requests:pop() then
+            finish("render_paused")
         end
-        capture, frame, V.words = nil, nil, nil
+        capture, frame, V.words, V.captions = nil, nil, nil, nil
         return
     end
     if frame and not same_view(frame) then frame = nil end
-    if gesture then advance(dt); return end
-    if plan then advance_plan(); return end
     local req = requests:pop()
     if not req then return end
     if os.time() > req.expires then finish("expired"); return end
     if req.kind == "state" then
-        req.first_sample = love.timer.getTime()
+        req.first_sample = AI.headless and G.TIMERS.REAL or love.timer.getTime()
         capture = req
     elseif not frame or req.frame ~= frame.id then
         finish("view_changed")
     elseif req.arg then
         local view = frame
         frame = nil
+        if G.CONTROLLER.locks.frame or (G.CONTROLLER.locked and not G.SETTINGS.paused) then finish("busy"); return end
         if not view.targets then finish("view_changed"); return end
-        if req.kind == "play" or req.kind == "discard" then
+        if req.kind == "play" or req.kind == "discard" or req.kind == "select" then
             hand_plan(req, view)
         elseif req.kind == "adjust" or req.kind == "write" then
             local key, value = req.arg:match("^([%w_]+),(.*)$")
             local target = view.targets[key]
-            if not target or not V.point(target) then finish("unavailable"); return end
+            if not available(target) then finish("unavailable"); return end
             if req.kind == "adjust" then
                 local n = tonumber(value)
                 if V.action(target) ~= "slider" or not n then finish("unavailable"); return end
@@ -304,8 +271,7 @@ function AI.update(dt)
                 if V.action(target) ~= "select_text_input" or #value % 2 ~= 0 or value:find("[^%x]") then finish("unavailable"); return end
                 local input = value:gsub("%x%x", function(pair) return string.char(tonumber(pair,16)) end)
                 if input:find("[^ -~]") then finish("unavailable"); return end
-                target_gesture(view, target, "click", req.expires)
-                if gesture then gesture.input = input end
+                enter_text(target, input)
             end
         elseif req.kind == "reorder" then
             local src, dst = req.arg:match("^(%w+),(%w+)$")
@@ -314,12 +280,23 @@ function AI.update(dt)
                 or (a.area ~= G.hand and a.area ~= G.jokers and a.area ~= G.consumeables) then
                 finish("unavailable"); return
             end
-            local tx, ty = V.point(b)
-            if not tx then finish("unavailable"); return end
-            target_gesture(view, a, "drag", req.expires)
-            if gesture then gesture.tx, gesture.ty, gesture.dest = tx, ty, b end
+            if not available(a) or not available(b) or not a.states.drag.can or a.pinned or b.pinned then
+                finish("unavailable"); return
+            end
+            local area, from, to = a.area
+            for i, card in ipairs(area.cards) do
+                if card == a then from = i elseif card == b then to = i end
+            end
+            if not from or not to then finish("view_changed"); return end
+            table.insert(area.cards, to, table.remove(area.cards, from))
+            area:set_ranks()
+            area:align_cards()
+            finish("ok")
         else
-            target_gesture(view, view.targets[req.arg], "click", req.expires)
+            local target = view.targets[req.arg]
+            if not available(target) or view.actions[req.arg] ~= V.action(target) then finish("unavailable"); return end
+            target:click()
+            finish("ok")
         end
     else
         finish("unavailable")
@@ -328,7 +305,7 @@ end
 
 function AI.before_draw()
     if AI.headless then
-        if capture then V.words, V.captions = {}, {} end
+        if capture and V.settled() then V.words, V.captions = {}, {} end
         return
     end
     if capture and love.timer.getTime() >= (capture.sample_at or 0) then V.words, V.captions = {}, {} end
@@ -341,19 +318,12 @@ function AI.draw()
     local lg = love.graphics
     lg.push("all")
     lg.origin()
-    local text = AI.active and (AI.at_win() and "AI finished / Player: choose Endless to continue" or "AI / MCP    F8: Stop") or notice
+    local text = AI.active and (AI.at_win() and "AI finished / F8: take control to choose Endless" or
+        (model_session and "Model API    F8: Stop" or "AI / MCP    F8: Stop")) or notice
     lg.setColor(0.08, 0.09, 0.10, 0.9)
     lg.rectangle("fill", 4, 4, lg.getFont():getWidth(text) + 14, lg.getFont():getHeight() + 6, 4)
     lg.setColor(1, 1, 1, 1)
     lg.print(text, 11, 7)
-    if AI.active and not AI.at_win() then
-        lg.setColor(0, 0, 0, 1)
-        lg.setLineWidth(4)
-        lg.circle("line", AI.x, AI.y, 7)
-        lg.setColor(0.3, 1, 0.82, 1)
-        lg.setLineWidth(2)
-        lg.circle("line", AI.x, AI.y, 7)
-    end
     lg.pop()
     AI.after_layout()
 end
@@ -372,8 +342,7 @@ function AI.after_layout()
         end
         capture = nil
         if G.screenwipe then finish("busy"); return end
-        local w, h = lg.getDimensions()
-        frame = {id = req.id, state = G.STATE, overlay = G.OVERLAY_MENU, run = G.GAME, w = w, h = h}
+        frame = {id = req.id, state = G.STATE, overlay = G.OVERLAY_MENU, run = G.GAME, first_table = first_table}
         local text = V.snapshot(frame)
         V.words, V.captions = nil, nil
         local layout = text:match("^(.-)Table text:")
@@ -382,6 +351,7 @@ function AI.after_layout()
             req.layout, capture, frame = layout, req, nil
             return
         end
+        first_table = false
         responses:push({text = text})
     end
 end

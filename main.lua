@@ -30,6 +30,8 @@ require "engine/text"
 require "challenges"
 require "balatro_plus"
 BALATRO_AI = require "balatro_ai"
+local model_settings = require "engine/model_settings"
+BALATRO_AI.settings = model_settings
 
 math.randomseed( G.SEED )
 
@@ -57,7 +59,7 @@ function love.run()
 						return a or 0
 					end
 				end
-				if not BALATRO_AI.owns_event(name, a) then
+				if not model_settings.event(name,a,b,c) and not BALATRO_AI.owns_event(name, a) then
 					if name == 'touchpressed' then
 						touched = true
 					elseif name == 'mousepressed' then
@@ -67,7 +69,7 @@ function love.run()
 					end
 				end
 			end
-			if _n and not BALATRO_AI.active then
+			if _n and not BALATRO_AI.owns_event('mousepressed') then
 				love.handlers['mousepressed'](_a,_b,_c,touched)
 			end
 		end
@@ -143,6 +145,7 @@ function love.draw()
 	BALATRO_AI.before_draw()
 	G:draw()
 	BALATRO_AI.draw()
+    model_settings.draw()
 end
 
 local previous_threaderror = love.threaderror
@@ -203,6 +206,7 @@ function love.mousereleased(x, y, button)
 end
 
 function love.mousemoved(x, y, dx, dy, istouch)
+    if BALATRO_AI.active then return end -- The controller polls mouse position for spectator hover.
 	G.CONTROLLER.last_touch_time = G.CONTROLLER.last_touch_time or -1
 	if next(love.touch.getTouches()) ~= nil then
 		G.CONTROLLER.last_touch_time = G.TIMERS.UPTIME
@@ -218,6 +222,10 @@ function love.joystickaxis( joystick, axis, value )
 end
 
 function love.errhand(msg)
+    if headless then
+        io.stderr:write(debug.traceback(tostring(msg), 2), '\n')
+        return function() return 1 end
+    end
 	if BALATRO_AI then BALATRO_AI.shutdown() end
 	if G.F_NO_ERROR_HAND then return end
 	msg = tostring(msg)

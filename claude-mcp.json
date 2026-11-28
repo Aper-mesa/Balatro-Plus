@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "balatro-headless": {
+      "type": "stdio",
+      "command": "./balatro_mcp.exe",
+      "args": ["--headless"],
+      "alwaysLoad": true
+    }
+  }
+}

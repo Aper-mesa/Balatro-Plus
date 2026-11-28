@@ -732,10 +732,11 @@ function Game:init_item_prototypes()
     -------------------------------------
     local TESTHELPER_unlocks = false and not _RELEASE_MODE
     -------------------------------------
-    if not love.filesystem.getInfo(G.SETTINGS.profile..'') then love.filesystem.createDirectory( G.SETTINGS.profile..'' ) end
-    if not love.filesystem.getInfo(G.SETTINGS.profile..'/'..'meta.jkr') then love.filesystem.append( G.SETTINGS.profile..'/'..'meta.jkr', 'return {}') end
-
-    convert_save_to_meta()
+    if not BALATRO_AI.headless then
+        if not love.filesystem.getInfo(G.SETTINGS.profile..'') then love.filesystem.createDirectory( G.SETTINGS.profile..'' ) end
+        if not love.filesystem.getInfo(G.SETTINGS.profile..'/'..'meta.jkr') then love.filesystem.append( G.SETTINGS.profile..'/'..'meta.jkr', 'return {}') end
+        convert_save_to_meta()
+    end
 
     local meta = STR_UNPACK(get_compressed(G.SETTINGS.profile..'/'..'meta.jkr') or 'return {}')
     meta.unlocked = meta.unlocked or {}
@@ -2172,6 +2173,7 @@ function Game:start_run(args)
 
     for k, v in pairs(self.GAME.pseudorandom) do if v == 0 then self.GAME.pseudorandom[k] = pseudohash(k..self.GAME.pseudorandom.seed) end end
     self.GAME.pseudorandom.hashed_seed = pseudohash(self.GAME.pseudorandom.seed)
+    BALATRO_AI.on_run_start()
 
     G:save_settings()
 
