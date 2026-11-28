@@ -158,6 +158,12 @@ python build_mcp.py
 - `game.lua`：按阶段检查点存档、SL 回档、商店/回合检查点
 - `functions/button_callbacks.lua`：SL 按钮逻辑，移除回合内的重复自动存档
 
+## 简体中文 AI 对照测试
+
+Windows 复测脚本位于 [tests/benchmark](tests/benchmark)。将这四个 Python 文件复制到新的实验目录，以本机正版 Steam 文件构建独立副本。两组共用简体中文游戏文本、红色牌组、绿注、全解锁牌池及种子 `R3GREEN8`。F8 组以 16 倍动画运行，Claude Code 组走无界面 MCP。每组分别以 low、high、max 各打三局。
+
+`smoke.py` 会在本机检查两种模式实际给模型的盲注和手牌，F8 使用本地测试端点。正式复测依次运行 `batch.py` 和 `analyze.py`。在生成的 `results.csv` 中，`events` 是每局日志路径，`first_thinking_line` 是首个非空思考块所在的行号，`nonempty_thinking_blocks` 是此类块的数量。
+
 ## Release
 
 GitHub Releases 只提供打包好的完整游戏 `BalatroPlus.zip`，不提供其他附件。

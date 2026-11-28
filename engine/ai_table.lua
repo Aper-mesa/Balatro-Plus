@@ -150,16 +150,30 @@ local function card_label(card)
     if card.facing ~= "front" or card.sprite_facing ~= "front"
         or (card.dissolve or 0) > 0 or card.vortex then return "face down / obscured" end
     local center = card.config.center
+    local chinese = G.LANG and G.LANG.key == "zh_CN"
+    local function center_name()
+        if chinese then
+            if center.set == "Booster" then
+                return text_localize({type="name_text", set="Other", key=center.key:gsub("_%d+$", "")})
+            end
+            return text_localize({type="name_text", set=center.set, key=center.key})
+        end
+        return center.name
+    end
     local label
     if card.ability.effect == "Stone Card" then
-        label = "Stone Card"
+        label = chinese and center_name() or "Stone Card"
     elseif card.children.front and card.base and card.base.suit then
-        label = card.base.value .. " of " .. card.base.suit
-        if center.set == "Enhanced" then label = label .. " / " .. center.name end
+        if chinese then
+            label = localize(card.base.suit, "suits_plural") .. localize(card.base.value, "ranks")
+        else
+            label = card.base.value .. " of " .. card.base.suit
+        end
+        if center.set == "Enhanced" then label = label .. " / " .. center_name() end
     elseif center.unlocked == false and not card.bypass_lock then
         label = "locked " .. center.set
     elseif center.discovered or card.bypass_lock or card.bypass_discovery_center then
-        label = center.name
+        label = center_name()
     else
         label = "undiscovered " .. center.set
     end
