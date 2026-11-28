@@ -1,3 +1,4 @@
+local headless = os.getenv("BALATRO_HEADLESS") == "1" and require("engine/headless")
 if (love.system.getOS() == 'OS X' ) and (jit.arch == 'arm64' or jit.arch == 'arm') then jit.off() end
 require "engine/object"
 require "bit"
@@ -28,10 +29,12 @@ require "engine/particles"
 require "engine/text"
 require "challenges"
 require "balatro_plus"
+BALATRO_AI = require "balatro_ai"
 
 math.randomseed( G.SEED )
 
 function love.run()
+    if headless then return headless.run() end
 	if love.load then love.load(love.arg.parseGameArguments(arg), arg) end
 
 	-- We don't want the first frame's dt to include time taken by love.load.
@@ -54,15 +57,17 @@ function love.run()
 						return a or 0
 					end
 				end
-				if name == 'touchpressed' then
-					touched = true
-				elseif name == 'mousepressed' then 
-					_n,_a,_b,_c,_d,_e,_f = name,a,b,c,d,e,f
-				else
-					love.handlers[name](a,b,c,d,e,f)
+				if not BALATRO_AI.owns_event(name, a) then
+					if name == 'touchpressed' then
+						touched = true
+					elseif name == 'mousepressed' then
+						_n,_a,_b,_c,_d,_e,_f = name,a,b,c,d,e,f
+					else
+						love.handlers[name](a,b,c,d,e,f)
+					end
 				end
 			end
-			if _n then 
+			if _n and not BALATRO_AI.active then
 				love.handlers['mousepressed'](_a,_b,_c,touched)
 			end
 		end
@@ -119,6 +124,7 @@ function love.load()
 end
 
 function love.quit()
+	BALATRO_AI.shutdown()
 	--Steam integration
 	if G.SOUND_MANAGER then G.SOUND_MANAGER.channel:push({type = 'stop'}) end
 	if G.STEAM then G.STEAM:shutdown() end
@@ -127,16 +133,30 @@ end
 function love.update( dt )
 	--Perf monitoring checkpoint
     timer_checkpoint(nil, 'update', true)
+    BALATRO_AI.update(dt)
     G:update(dt)
 end
 
 function love.draw()
 	--Perf monitoring checkpoint
     timer_checkpoint(nil, 'draw', true)
+	BALATRO_AI.before_draw()
 	G:draw()
+	BALATRO_AI.draw()
 end
 
-function love.keypressed(key)
+local previous_threaderror = love.threaderror
+function love.threaderror(thread, error_text)
+	if BALATRO_AI.thread_error(thread) then return end
+	if previous_threaderror then return previous_threaderror(thread, error_text) end
+	error(error_text)
+end
+
+function love.keypressed(key, scancode, isrepeat)
+	if key == 'f8' then
+		if not isrepeat then BALATRO_AI.toggle() end
+		return
+	end
 	if not _RELEASE_MODE and G.keybind_mapping[key] then love.gamepadpressed(G.CONTROLLER.keyboard_controller, G.keybind_mapping[key])
 	else
 		G.CONTROLLER:set_HID_flags('mouse')
@@ -145,6 +165,7 @@ function love.keypressed(key)
 end
 
 function love.keyreleased(key)
+	if key == 'f8' then return end
 	if not _RELEASE_MODE and G.keybind_mapping[key] then love.gamepadreleased(G.CONTROLLER.keyboard_controller, G.keybind_mapping[key])
 	else
 		G.CONTROLLER:set_HID_flags('mouse')
@@ -197,6 +218,7 @@ function love.joystickaxis( joystick, axis, value )
 end
 
 function love.errhand(msg)
+	if BALATRO_AI then BALATRO_AI.shutdown() end
 	if G.F_NO_ERROR_HAND then return end
 	msg = tostring(msg)
 

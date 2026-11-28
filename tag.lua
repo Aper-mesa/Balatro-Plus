@@ -542,7 +542,7 @@ function Tag:generate_UI(_size)
     return tag_sprite_tab, tag_sprite
 end
 
-function Tag:get_uibox_table(tag_sprite)
+function Tag:get_uibox_table(tag_sprite, localizer)
     tag_sprite = tag_sprite or self.tag_sprite
     local name_to_check, loc_vars = self.name, {}
     if name_to_check == 'Uncommon Tag' then
@@ -556,7 +556,7 @@ function Tag:get_uibox_table(tag_sprite)
         (self.ability.orbital_hand == '['..localize('k_poker_hand')..']') and self.ability.orbital_hand or localize(self.ability.orbital_hand, 'poker_hands'), self.config.levels}
     elseif name_to_check == 'Economy Tag' then loc_vars = {self.config.max}
     end
-    tag_sprite.ability_UIBox_table = generate_card_ui(G.P_TAGS[self.key], nil, loc_vars, (self.hide_ability) and 'Undiscovered' or 'Tag', nil, (self.hide_ability))
+    tag_sprite.ability_UIBox_table = generate_card_ui(G.P_TAGS[self.key], nil, loc_vars, (self.hide_ability) and 'Undiscovered' or 'Tag', nil, (self.hide_ability), nil, nil, localizer)
     return tag_sprite
 end
 

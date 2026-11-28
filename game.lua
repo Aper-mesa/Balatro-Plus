@@ -110,7 +110,7 @@ function Game:start_up()
         thread = love.thread.newThread('engine/save_manager.lua'),
         channel = love.thread.getChannel('save_request')
     }
-    G.SAVE_MANAGER.thread:start(2)
+    if not BALATRO_AI.headless then G.SAVE_MANAGER.thread:start(2) end
     boot_timer('savemanager', 'shaders',0.4)
 
     --call the http manager
@@ -209,7 +209,7 @@ function Game:start_up()
 
     set_profile_progress()
     boot_timer('prep stage', 'splash prep',1)
-    self:splash_screen()
+    if BALATRO_AI.headless then self.GAME = self:init_game_object() else self:splash_screen() end
     boot_timer('splash prep', 'end',1)
 end
 
@@ -1136,7 +1136,7 @@ function Game:init_window(reset)
     G.SETTINGS.QUEUED_CHANGE = G.SETTINGS.QUEUED_CHANGE or {}
     G.SETTINGS.QUEUED_CHANGE.screenmode = G.SETTINGS.WINDOW.screenmode
     
-    G.FUNCS.apply_window_changes(true)
+    if BALATRO_AI.headless then love.resize(1280, 720) else G.FUNCS.apply_window_changes(true) end
 end
 
 function Game:delete_run()
@@ -3159,6 +3159,7 @@ function Game:update_shop(dt)
                                 end
 
                                 G.CONTROLLER:snap_to({node = G.shop:get_UIE_by_ID('next_round_button')})
+                                G.shop.bp_stock_ready = true
                                 -- Checkpoint synchronously, as soon as the stock has been
                                 -- generated: the SL button must be able to return to the
                                 -- shop entry even while the card animations are still playing.

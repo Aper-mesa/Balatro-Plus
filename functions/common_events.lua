@@ -2394,7 +2394,8 @@ function get_type_colour(_c, card)
     {0, 1, 1, 1}
 end
 
-function generate_card_ui(_c, full_UI_table, specific_vars, card_type, badges, hide_desc, main_start, main_end)
+function generate_card_ui(_c, full_UI_table, specific_vars, card_type, badges, hide_desc, main_start, main_end, localizer)
+    local localize = localizer or localize
     local first_pass = nil
     if not full_UI_table then 
         first_pass = true
@@ -2738,7 +2739,7 @@ function generate_card_ui(_c, full_UI_table, specific_vars, card_type, badges, h
     end
 
     for _, v in ipairs(info_queue) do
-        generate_card_ui(v, full_UI_table)
+        generate_card_ui(v, full_UI_table, nil, nil, nil, nil, nil, nil, localizer)
     end
 
     return full_UI_table

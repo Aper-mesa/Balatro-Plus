@@ -1391,10 +1391,22 @@ G.FUNCS.options = function(e)
   }
 end
 
+G.FUNCS.bp_start_ai = function()
+  if BALATRO_AI.active then return end
+  G.FUNCS.exit_overlay_menu()
+  BALATRO_AI.toggle()
+end
+
 -- Restart the current phase from the last checkpoint (start of the current
 -- blind, shop, blind selection or round evaluation). Same actions reproduce the
 -- same results; SL is meant for undoing a decision and trying something else.
+G.FUNCS.bp_can_sl = function(e)
+  e.config.button = not BALATRO_AI.active and "sl" or nil
+  e.config.colour = BALATRO_AI.active and G.C.UI.BACKGROUND_INACTIVE or G.C.BLUE
+end
+
 G.FUNCS.sl = function(e)
+  if BALATRO_AI.active then return end
   if G.STAGE ~= G.STAGES.RUN then return end
   if G.STATE == G.STATES.GAME_OVER then return end
   if not G.GAME or not G.ARGS or not G.ARGS.save_run then return end

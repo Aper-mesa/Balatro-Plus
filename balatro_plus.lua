@@ -821,8 +821,9 @@ function Card:calculate_joker(context)
 end
 
 local bp_generate_ability_ui = Card.generate_UIBox_ability_table
-function Card:generate_UIBox_ability_table()
-    local full = bp_generate_ability_ui(self)
+function Card:generate_UIBox_ability_table(localizer)
+    local localize = localizer or localize
+    local full, current_vars = bp_generate_ability_ui(self, localizer)
     if self.ability and self.ability.set == "Joker" and self.ability.bp_upgraded then
         full.badges = full.badges or {}
         full.badges[#full.badges + 1] = "bp_upgraded"
@@ -831,7 +832,7 @@ function Card:generate_UIBox_ability_table()
         local bp_key = self.config.center_key .. "_bp"
         local joker_loc = G.localization.descriptions and G.localization.descriptions.Joker
         if def and def.text and joker_loc and joker_loc[bp_key] then
-            local vars = (def.loc_vars and def.loc_vars(self)) or self.bp_loc_vars or {}
+            local vars = (def.loc_vars and def.loc_vars(self)) or current_vars or self.bp_loc_vars or {}
             full.main = {}
             localize{type = "descriptions", key = bp_key, set = "Joker", nodes = full.main, vars = vars}
         end

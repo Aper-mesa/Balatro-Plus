@@ -506,8 +506,10 @@ function G.UIDEF.deck_preview(args)
   local flip_col = G.C.WHITE
   local rank_counts = {}
   local deck_tables = {}
-  remove_nils(G.playing_cards)
-  table.sort(G.playing_cards, function (a, b) return a:get_nominal('suit') > b:get_nominal('suit') end )
+  if not (args and args.text_only) then
+    remove_nils(G.playing_cards)
+    table.sort(G.playing_cards, function (a, b) return a:get_nominal('suit') > b:get_nominal('suit') end )
+  end
   local SUITS = {
     Spades = {},
     Hearts = {},
@@ -546,6 +548,17 @@ function G.UIDEF.deck_preview(args)
     end
   end
 
+  if args and args.text_only then
+    local out = {"Deck counts by rank A K Q J 10 9 8 7 6 5 4 3 2"}
+    for _, suit in ipairs(suit_map) do
+      local counts = {}
+      for i = 14, 2, -1 do counts[#counts+1] = #SUITS[suit][i] end
+      out[#out+1] = suit .. " " .. table.concat(counts, " ") .. " (effective " .. mod_suit_counts[suit] .. ")"
+    end
+    if stones then out[#out+1] = "Stone " .. stones end
+    if wheel_flipped > 0 then out[#out+1] = "Counts include " .. wheel_flipped .. " unknown face-down cards" end
+    return table.concat(out, "; ")
+  end
   wheel_flipped_text = (wheel_flipped > 0) and {n=G.UIT.T, config={text = '?',colour = G.C.FILTER, scale =0.25, shadow = true}} or nil
   flip_col = wheel_flipped_text and mix_colours(G.C.FILTER, G.C.WHITE,0.7) or G.C.WHITE
 
@@ -2143,7 +2156,7 @@ function create_text_input(args)
   local ui_letters = {}
   for i = 1, args.max_length do
     text.letters[i] = (args.ref_table[args.ref_value] and (string.sub(args.ref_table[args.ref_value], i, i) or '')) or ''
-    ui_letters[i] = {n=G.UIT.T, config={ref_table = text.letters, ref_value = i, scale = args.text_scale, colour = G.C.UI.TEXT_LIGHT, id = 'letter_'..i}}
+    ui_letters[i] = {n=G.UIT.T, config={ai_private = args.ref_value == "setup_seed", ref_table = text.letters, ref_value = i, scale = args.text_scale, colour = G.C.UI.TEXT_LIGHT, id = 'letter_'..i}}
   end
   args.text = text
 
@@ -2251,7 +2264,7 @@ function create_UIBox_options()
 
   if G.STAGE == G.STAGES.RUN then
     if G.STATE ~= G.STATES.GAME_OVER and G.ARGS and G.ARGS.save_run then
-      sl = UIBox_button{id = 'sl_button', label = {'SL'}, button = "sl", colour = G.C.BLUE, minw = 5}
+      sl = UIBox_button{id = 'sl_button', label = {'SL'}, button = "sl", func = "bp_can_sl", colour = G.C.BLUE, minw = 5}
     end
     restart = UIBox_button{id = 'restart_button', label = {localize('b_start_new_run')}, button = "setup_run", minw = 5}
     main_menu = UIBox_button{ label = {localize('b_main_menu')}, button = "go_to_menu", minw = 5}
@@ -2264,7 +2277,7 @@ function create_UIBox_options()
         {n=G.UIT.C, config={align = "cm", padding = 0, minh = 0.8}, nodes={
           {n=G.UIT.R, config={align = "cm", r = 0.1, colour = G.GAME.seeded and G.C.RED or G.C.BLACK, minw = 1.8, minh = 0.5, padding = 0.1, emboss = 0.05}, nodes={
             {n=G.UIT.C, config={align = "cm"}, nodes={
-              {n=G.UIT.T, config={ text = tostring(G.GAME.pseudorandom.seed), scale = 0.43, colour = G.C.UI.TEXT_LIGHT, shadow = true}}
+              {n=G.UIT.T, config={ ai_private = true, text = tostring(G.GAME.pseudorandom.seed), scale = 0.43, colour = G.C.UI.TEXT_LIGHT, shadow = true}}
             }}
           }}
         }}
@@ -2282,6 +2295,7 @@ function create_UIBox_options()
 
   local t = create_UIBox_generic_options({ contents = {
       sl,
+      not BALATRO_AI.active and BALATRO_AI.playable() and UIBox_button{label = {'AI / MCP (F8)'}, button = 'bp_start_ai', colour = G.C.BLUE, minw = 5} or nil,
       settings,
       G.GAME.seeded and current_seed or nil,
       restart,
@@ -2989,7 +3003,7 @@ function create_UIBox_round_scores_row(score, text_colour)
     score_w = 1.9
     label = localize('k_seed')
     score_tab = {
-      {n=G.UIT.O, config={object = DynaText({string = {G.GAME.pseudorandom.seed}, colours = {text_colour or G.C.WHITE},shadow = true, float = true, scale = 0.45})}},
+      {n=G.UIT.O, config={ai_private = true, object = DynaText({string = {G.GAME.pseudorandom.seed}, colours = {text_colour or G.C.WHITE},shadow = true, float = true, scale = 0.45})}},
     }
   end
   if score == 'defeated_by' then 
@@ -6093,7 +6107,7 @@ function G.UIDEF.run_setup_option(type)
                               saved_game.GAME.seeded and {n=G.UIT.R, config={align = "cm"}, nodes={
                                 {n=G.UIT.C, config={align = "cm", minw = lwidth, maxw = lwidth}, nodes={{n=G.UIT.T, config={text = localize('k_seed'),colour = G.C.UI.TEXT_DARK, scale = scale*0.8}}}},
                                 {n=G.UIT.C, config={align = "cm"}, nodes={{n=G.UIT.T, config={text = ': ',colour = G.C.UI.TEXT_DARK, scale = scale*0.8}}}},
-                                {n=G.UIT.C, config={align = "cl", minw = rwidth, maxw = lwidth}, nodes={{n=G.UIT.T, config={text = tostring(saved_game.GAME.pseudorandom.seed),colour = G.C.RED, scale = 0.8*scale}}}}
+                                {n=G.UIT.C, config={align = "cl", minw = rwidth, maxw = lwidth}, nodes={{n=G.UIT.T, config={ai_private = true, text = tostring(saved_game.GAME.pseudorandom.seed),colour = G.C.RED, scale = 0.8*scale}}}}
                               }} or nil,
                             }}       
                           }},

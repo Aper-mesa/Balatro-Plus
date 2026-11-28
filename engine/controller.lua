@@ -174,7 +174,11 @@ function Controller:set_cursor_position()
         end
 
         --Set the position of the cursor to the love position of the mouse, derive cursor transform from that
-        self.cursor_position.x, self.cursor_position.y = love.mouse.getPosition()
+        if BALATRO_AI.active and not BALATRO_AI.at_win() then
+            self.cursor_position.x, self.cursor_position.y = BALATRO_AI.x, BALATRO_AI.y
+        else
+            self.cursor_position.x, self.cursor_position.y = love.mouse.getPosition()
+        end
         G.CURSOR.T.x = self.cursor_position.x/(G.TILESCALE*G.TILESIZE)
         G.CURSOR.T.y = self.cursor_position.y/(G.TILESCALE*G.TILESIZE)
         G.CURSOR.VT.x = G.CURSOR.T.x

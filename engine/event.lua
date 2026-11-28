@@ -17,7 +17,7 @@ function Event:init(config)
     self.complete = false
     self.start_timer = config.start_timer or false
     self.func = config.func or function() return true end
-    self.delay = config.delay or 0
+    self.delay = (BALATRO_AI and BALATRO_AI.headless) and 0 or (config.delay or 0)
     self.no_delete = config.no_delete
     self.created_on_pause = config.pause_force or G.SETTINGS.paused
     self.timer = config.timer or (self.created_on_pause and 'REAL') or 'TOTAL'
@@ -63,7 +63,7 @@ function Event:handle(_results)
         end
         if not self.complete then 
             
-            if self.ease.end_time >= G.TIMERS[self.timer] then
+            if self.delay > 0 and self.ease.end_time >= G.TIMERS[self.timer] then
                 local percent_done = ((self.ease.end_time - G.TIMERS[self.timer])/(self.ease.end_time - self.ease.start_time))
 
                 if self.ease.type == 'lerp' then

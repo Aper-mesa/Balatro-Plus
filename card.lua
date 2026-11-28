@@ -712,7 +712,8 @@ function Card:generate_UIBox_unlock_table(hidden)
     return generate_card_ui(self.config.center, nil, loc_vars, 'Locked')
 end
 
-function Card:generate_UIBox_ability_table()
+function Card:generate_UIBox_ability_table(localizer)
+    local localize = localizer or localize
     local card_type, hide_desc = self.ability.set or "None", nil
     local loc_vars = nil
     local main_start, main_end = nil,nil
@@ -770,6 +771,9 @@ function Card:generate_UIBox_ability_table()
         elseif self.ability.name == 'Four Fingers' then
         elseif self.ability.name == 'Ceremonial Dagger' then loc_vars = {self.ability.mult}
         elseif self.ability.name == 'Banner' then loc_vars = {self.ability.extra}
+        elseif self.ability.name == 'Misprint' and (localizer or (BALATRO_AI and BALATRO_AI.active)) then
+            -- The animated Easter egg contains the identity of the next draw.
+            main_start = {{n=G.UIT.T, config={text='+'..self.ability.extra.min..'–'..self.ability.extra.max..' '..localize('k_mult'), scale=0.32, colour=G.C.MULT}}}
         elseif self.ability.name == 'Misprint' then
             local r_mults = {}
             for i = self.ability.extra.min, self.ability.extra.max do
@@ -779,7 +783,7 @@ function Card:generate_UIBox_ability_table()
             main_start = {
                 {n=G.UIT.T, config={text = '  +',colour = G.C.MULT, scale = 0.32}},
                 {n=G.UIT.O, config={object = DynaText({string = r_mults, colours = {G.C.RED},pop_in_rate = 9999999, silent = true, random_element = true, pop_delay = 0.5, scale = 0.32, min_cycle_time = 0})}},
-                {n=G.UIT.O, config={object = DynaText({string = {
+                {n=G.UIT.O, config={ai_private = true, object = DynaText({string = {
                     {string = 'rand()', colour = G.C.JOKER_GREY},{string = "#@"..(G.deck and G.deck.cards[1] and G.deck.cards[#G.deck.cards].base.id or 11)..(G.deck and G.deck.cards[1] and G.deck.cards[#G.deck.cards].base.suit:sub(1,1) or 'D'), colour = G.C.RED},
                     loc_mult, loc_mult, loc_mult, loc_mult, loc_mult, loc_mult, loc_mult, loc_mult, loc_mult, loc_mult, loc_mult, loc_mult, loc_mult},
                 colours = {G.C.UI.TEXT_DARK},pop_in_rate = 9999999, silent = true, random_element = true, pop_delay = 0.2011, scale = 0.32, min_cycle_time = 0})}},
@@ -815,7 +819,9 @@ function Card:generate_UIBox_ability_table()
         elseif self.ability.name == 'To Do List' then loc_vars = {self.ability.extra.dollars, localize(self.ability.to_do_poker_hand, 'poker_hands')}
         elseif self.ability.name == 'Smeared Joker' then
         elseif self.ability.name == 'Blueprint' then
-            self.ability.blueprint_compat_ui = self.ability.blueprint_compat_ui or ''; self.ability.blueprint_compat_check = nil
+            if not localizer then
+                self.ability.blueprint_compat_ui = self.ability.blueprint_compat_ui or ''; self.ability.blueprint_compat_check = nil
+            end
             main_end = (self.area and self.area == G.jokers) and {
                 {n=G.UIT.C, config={align = "bm", minh = 0.4}, nodes={
                     {n=G.UIT.C, config={ref_table = self, align = "m", colour = G.C.JOKER_GREY, r = 0.05, padding = 0.06, func = 'blueprint_compat'}, nodes={
@@ -904,7 +910,9 @@ function Card:generate_UIBox_ability_table()
         elseif self.ability.name == 'Stuntman' then loc_vars = {self.ability.extra.chip_mod, self.ability.extra.h_size}
         elseif self.ability.name == 'Invisible Joker' then loc_vars = {self.ability.extra, self.ability.invis_rounds}
         elseif self.ability.name == 'Brainstorm' then
-            self.ability.blueprint_compat_ui = self.ability.blueprint_compat_ui or ''; self.ability.blueprint_compat_check = nil
+            if not localizer then
+                self.ability.blueprint_compat_ui = self.ability.blueprint_compat_ui or ''; self.ability.blueprint_compat_check = nil
+            end
             main_end = (self.area and self.area == G.jokers) and {
                 {n=G.UIT.C, config={align = "bm", minh = 0.4}, nodes={
                     {n=G.UIT.C, config={ref_table = self, align = "m", colour = G.C.JOKER_GREY, r = 0.05, padding = 0.06, func = 'blueprint_compat'}, nodes={
@@ -953,11 +961,11 @@ function Card:generate_UIBox_ability_table()
 
     -- Balatro Plus: cache the vars used by the current joker description so the
     -- shop upgrade preview can render it without reimplementing this if-chain.
-    if self.ability.set == 'Joker' then
+    if not localizer and self.ability.set == 'Joker' then
         self.bp_loc_vars = loc_vars and copy_table(loc_vars) or nil
     end
 
-    return generate_card_ui(self.config.center, nil, loc_vars, card_type, badges, hide_desc, main_start, main_end)
+    return generate_card_ui(self.config.center, nil, loc_vars, card_type, badges, hide_desc, main_start, main_end, localizer), loc_vars
 end
 
 function Card:get_nominal(mod)

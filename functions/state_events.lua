@@ -37,6 +37,7 @@ function win_game()
                 definition = create_UIBox_win(),
                 config = {no_esc = true}
             }
+            G.OVERLAY_MENU.ai_win = true
             local Jimbo = nil
 
             G.E_MANAGER:add_event(Event({
@@ -108,7 +109,7 @@ function end_round()
                 G.jokers.cards[i]:calculate_rental()
                 G.jokers.cards[i]:calculate_perishable()
             end
-            if G.GAME.round_resets.ante == G.GAME.win_ante and G.GAME.blind:get_type() == 'Boss' then
+            if not game_over and G.GAME.round_resets.ante == G.GAME.win_ante and G.GAME.blind:get_type() == 'Boss' then
                 game_won = true
                 G.GAME.won = true
             end

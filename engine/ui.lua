@@ -689,6 +689,7 @@ function UIElement:draw_self()
         if self.config.button_UIE and not self.config.button_UIE.config.button then button_active = false end
     end
     if self.config.colour[4] > 0.01 then
+        if BALATRO_AI and BALATRO_AI.table_view.words then BALATRO_AI.table_view.record(self) end
         if self.UIT == G.UIT.T and self.config.scale then 
             self.ARGS.text_parallax = self.ARGS.text_parallax or {}
             self.ARGS.text_parallax.sx = -self.shadow_parrallax.x*0.5/(self.config.scale*self.config.lang.font.FONTSCALE)

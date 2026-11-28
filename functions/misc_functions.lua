@@ -1683,7 +1683,7 @@ utf8.chars =
 		return coroutine.wrap(function () return utf8.map(s, coroutine.yield, no_subs) end)
 	end
 
-function localize(args, misc_cat)
+function localize(args, misc_cat, text_only)
   if args and not (type(args) == 'table') then
     if misc_cat and G.localization.misc[misc_cat] then return G.localization.misc[misc_cat][args] or 'ERROR' end
     return G.localization.misc.dictionary[args] or 'ERROR'
@@ -1757,7 +1757,9 @@ function localize(args, misc_cat)
         end
         local desc_scale = G.LANG.font.DESCSCALE
         if G.F_MOBILE_UI then desc_scale = desc_scale*1.5 end
-        if args.type == 'name' then
+        if text_only then
+          final_line[#final_line+1] = {n = G.UIT.T, config = {text = assembled_string}}
+        elseif args.type == 'name' then
           final_line[#final_line+1] = {n=G.UIT.O, config={
             object = DynaText({string = {assembled_string},
               colours = {(part.control.V and args.vars.colours[tonumber(part.control.V)]) or (part.control.C and loc_colour(part.control.C)) or G.C.UI.TEXT_LIGHT},
