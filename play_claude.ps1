@@ -1,7 +1,7 @@
 param(
     [ValidatePattern('^[A-Za-z0-9]{1,8}$')][string]$Seed,
     [switch]$Interactive,
-    [string]$Prompt = 'Play one full Balatro run to beat the ante 8 Boss. Use the table returned by each move to make the next decision. Stop at victory or game over and report your result.'
+    [string]$Prompt = 'Play one full Balatro run to beat the ante 8 Boss. The run ends at victory or game over.'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,7 +34,7 @@ try {
     $env:MCP_CONNECTION_NONBLOCKING = '0'
     $env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1'
     $instructions = 'You are playing Balatro. Start by calling mcp__balatro-headless__get_state to read the current table and rules. Make moves through the supplied game tools. If they are unavailable, tell the player to check /mcp. Play the current run until victory or defeat unless the player asks you to stop.'
-    if ($Interactive) { $instructions += " Before each play, discard or purchase, briefly explain your choice to the spectator in Chinese. Player's objective: $Prompt" }
+    if ($Interactive) { $instructions += " The player watches the board. Player's objective: $Prompt" }
     $options = @('--bare','--setting-sources=','--strict-mcp-config','--mcp-config',$configPath,'--tools=','--system-prompt',$instructions,
         '--allowedTools','mcp__balatro-headless__*','--model','deepseek-flash[1m]','--effort','max')
     if ($Interactive) {

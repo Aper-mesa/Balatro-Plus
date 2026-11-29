@@ -18,21 +18,26 @@ from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
 QUICK_START = (
-    "Start with get_state. Reach each blind's target before hands run out. Select a blind with "
-    "choose('select_blind'). Use play_hand([1,3,5]) or discard([2,4]) with numbered hand slots. "
-    "A play uses 1-5 cards; the best poker pattern scores chips times mult. Cash out, shop, "
-    "then choose next_round. Each decision returns the updated table. Win in fewer plays: each unused hand normally pays $1 at cash-out. "
-    "Prefer higher-scoring hands that clear the target earlier. Stop at the ante 8 victory; the player decides about Endless. "
-    "Stake is the run difficulty; Ante is progression. At blind selection read Small, Big and Boss targets, tags and Boss effect together. "
-    "When listed, choose('view_deck') for the full deck and deck effect, or remaining cards during a hand (greyed cards are outside the draw pile). "
-    "choose('run_info') shows current poker hand levels, Chips x Mult and play counts, with tabs for blinds, vouchers and applicable stakes. "
-    "Use choose('sort_hand_value') or choose('sort_hand_suit') for rank or suit order; use the new slot numbers. "
-    "Scoring cards and Jokers trigger left to right in their respective rows. To change scoring order, use "
-    "reorder('hand3','hand1') or reorder('joker2','joker1') before playing; play_hand slot list order has no effect. "
-    "Selling a Joker pays its displayed sell value and usually frees a slot. Choose the owned Joker, then its sell button. "
-    "Eternal Jokers cannot be sold. Selling a Negative Joker also removes the extra slot it grants. "
-    "For a targeted Tarot, choose the pack card and set hand targets with select_hand([slots]) in either order, then choose the enabled use button. "
-    "Each state includes public card effects. Call rules for scoring, poker patterns, economy and examples."
+    "Start with get_state. A blind is cleared when its accumulated score reaches the target "
+    "before hands run out. choose('select_blind') selects a blind. play_hand([1,3,5]) and "
+    "discard([2,4]) use numbered hand slots. A play uses 1-5 cards; the played cards form a "
+    "poker pattern whose base Chips x Mult start the score. Each play costs a hand; each "
+    "discard costs a discard and draws replacements. Each unused hand normally pays $1 at "
+    "cash-out. The run ends at the ante 8 victory; Endless requires the player's choice. "
+    "Stake is the run difficulty; Ante is progression. At blind selection the table lists "
+    "Small, Big and Boss targets, tags and Boss effects. When listed, choose('view_deck') "
+    "shows the full deck and deck effect, or remaining cards during a hand (greyed cards are "
+    "outside the draw pile). choose('run_info') shows current poker hand levels, Chips x Mult "
+    "and play counts, with tabs for blinds, vouchers and applicable stakes. "
+    "choose('sort_hand_value') or choose('sort_hand_suit') sorts the hand by rank or suit; "
+    "the returned table renumbers the slots. Scoring cards and Jokers trigger left to right "
+    "in their respective rows. reorder('hand3','hand1') or reorder('joker2','joker1') changes "
+    "that order; play_hand slot list order has no effect. Selling a Joker pays its displayed "
+    "sell value and frees a slot. Choose the owned Joker, then its sell button. Eternal Jokers "
+    "cannot be sold. Selling a Negative Joker also removes the extra slot it grants. For a "
+    "targeted Tarot, choose the pack card and set hand targets with select_hand([slots]) in "
+    "either order, then choose the enabled use button. Each state includes public card "
+    "effects. The rules tool gives scoring, poker patterns, economy and examples."
 )
 server = FastMCP("Balatro Plus", instructions="Call get_state first for instructions and the current table. Each move returns a fresh table.")
 bridge_dir: Path | None = None
@@ -135,10 +140,11 @@ async def exchange(command: str) -> tuple[str, bytes]:
 
 
 class HeadlessGame:
-    def __init__(self, game: Path, seed: str | None, report: Path | None, allow_upgrades=False, stake=1):
+    def __init__(self, game: Path, seed: str | None, report: Path | None, allow_upgrades=False, stake=1, resume=False):
         self.game = game.resolve()
         self.allow_upgrades = allow_upgrades
         self.stake = stake
+        self.resume = resume
         self.session = uuid.uuid4().hex
         self.seed = seed or "".join(secrets.choice("123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ") for _ in range(8))
         self.report = report or self.game.parent / "results" / (self.session + ".json")
@@ -167,7 +173,8 @@ class HeadlessGame:
                 [str(self.game)], cwd=self.game.parent,
                 env={**os.environ, "BALATRO_HEADLESS": "1", "BALATRO_RUN_SEED": self.seed,
                      "BALATRO_RUN_STAKE": str(self.stake),
-                     "BALATRO_AI_JOKER_UPGRADES": "1" if self.allow_upgrades else "0"},
+                     "BALATRO_AI_JOKER_UPGRADES": "1" if self.allow_upgrades else "0",
+                     "BALATRO_RESUME": "1" if self.resume else "0"},
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
@@ -231,23 +238,25 @@ def rules() -> str:
     """Basic Balatro rules, scoring, and how to use these tools. Available before starting a run."""
     return QUICK_START + """
 
-Goal: normally beat the Boss Blind of ante 8. Each ante has Small, Big and Boss blinds.
+A run ends at the Boss Blind of ante 8. Each ante has Small, Big and Boss blinds.
 Small/Big may be skipped for the shown tag; the Boss has a special restriction shown on the table.
 Scores accumulate across hands in a blind. Each play costs a hand. Discarding 1-5 cards costs one
 discard and draws replacements. A play also refills the hand while the blind continues.
 
-Scoring: start with the poker hand's base Chips and Mult. Scoring cards add face-value chips
-(J/Q/K = 10, Ace = 11). Usually only cards forming the pattern score. Enhancements, seals,
-held cards and jokers modify scoring. During the scoring-card phase, a Mult Card (+4 Mult) before a Glass
-Card (x2 Mult) lets Glass multiply the bonus. In the main Joker phase, place a +Mult Joker before
-an xMult Joker when both apply. Other effects depend on position or on which card triggers first.
-After reorder, use the new slot numbers in the returned table.
+Scoring starts from the poker hand's base Chips and Mult. Scoring cards add face-value chips
+(J/Q/K = 10, Ace = 11); usually only cards forming the pattern score. Enhancements, seals,
+held cards and Jokers modify scoring. In the scoring-card phase, cards trigger left to right:
+a Mult Card (+4 Mult) to the left of a Glass Card (x2 Mult) is included in the Mult that Glass
+multiplies. In the main Joker phase, Jokers trigger left to right: a +Mult Joker to the left of
+an xMult Joker is multiplied by it, while one to the right is added after the multiplication.
+Other effects depend on position or on which card triggers first. The reorder tool changes the
+left-to-right order; the returned table renumbers the slots.
 Level-1 bases below are Chips x Mult. Planets raise hand levels.
 High Card 5x1 (highest); Pair 10x2 (two equal); Two Pair 20x2; Three of a Kind 30x3;
 Straight 30x4 (five consecutive, Ace low or high without wrapping); Flush 35x4 (same suit);
 Full House 40x4 (triple + pair); Four of a Kind 60x7; Straight Flush 100x8. Card effects can alter rules.
 
-Economy: cash out after a win. With four hands available, a one-play win normally earns $3 in unused-hand money; a four-play win earns $0. Deck and challenge modifiers can change or remove this payout; interest normally pays $1
+Economy: after a blind is cleared, cash_out is available. With four hands available, a one-play win normally earns $3 in unused-hand money; a four-play win earns $0. Deck and challenge modifiers can change or remove this payout; interest normally pays $1
 per $5 held, capped at $5. Shops sell passive Jokers, one-use consumables, permanent vouchers,
 and booster packs with limited picks.
 
@@ -255,9 +264,9 @@ Examples: hand1=Ace of Hearts and hand4=Ace of Spades -> play_hand([1,4]).
 In an Arcana pack, choose('pack1') highlights a Tarot. If it affects selected playing cards,
 set its hand targets with select_hand([1,4]), then choose the enabled use button. You may select
 the hand targets before or after the Tarot. Choosing the same Tarot again deselects it.
-Use the count in the effect: Death needs exactly two and copies the right card onto the left.
+The effect text gives the target count: Death needs exactly two and copies the right card onto the left.
 Cards such as Judgement have other requirements (a free Joker slot) and need no hand targets.
-choose('shop1') selects a visible offer; choose('buy') if its button appears. Only use names listed in the current table; face-down is unknown.
+choose('shop1') selects a visible offer; choose('buy') if its button appears. Only names listed in the current table are usable; face-down cards are unknown.
 Controls are named in every state. F8 is reserved for the player."""
 
 
@@ -281,7 +290,7 @@ async def refresh_table() -> str:
 
 @server.tool()
 async def get_state() -> str:
-    """Read the human-visible table, hand slots, resources and named buttons. Start here."""
+    """Return the human-visible table, hand slots, resources and named buttons."""
     async with decision_lock:
         return await refresh_table()
 
@@ -308,7 +317,7 @@ async def choose(target: Target) -> str:
 
 @server.tool()
 async def reorder(source: Target, destination: Target) -> str:
-    """Move a card to another slot in its row. Reorder hand cards or Jokers before playing to change left-to-right scoring order."""
+    """Move a card to another slot in its row. Left-to-right order is the scoring order."""
     return await decision("reorder", f"{source},{destination}")
 
 
@@ -338,7 +347,7 @@ async def select_hand(cards: Annotated[list[Slot], Field(max_length=5)]) -> str:
 
 @server.tool()
 async def play_hand(cards: Hand) -> str:
-    """Play these 1-based hand slots together, e.g. [1,4]. Cards score in table order. Use reorder first to change it."""
+    """Play these 1-based hand slots together, e.g. [1,4]. Cards score in table order; reorder changes that order."""
     return await submit_hand("play", cards)
 
 
@@ -361,6 +370,7 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=str.upper, help="player-selected seed, 1-8 letters or digits")
     parser.add_argument("--stake", type=int, choices=range(1, 9), help="headless stake difficulty (1 white, 2 red, 3 green, through 8 gold)")
     parser.add_argument("--result", type=Path, help="end-of-run JSON path (default: results/<session>.json beside the game)")
+    parser.add_argument("--resume", action="store_true", help="resume the headless run from the saved checkpoint instead of starting over")
     parser.add_argument("--continue-endless", type=Path, metavar="RESULT", help="authorize the winning session recorded in RESULT")
     args = parser.parse_args()
     if args.continue_endless:
@@ -372,8 +382,8 @@ if __name__ == "__main__":
         sys.exit(0)
     if args.seed and not re.fullmatch("[A-Z0-9]{1,8}", args.seed):
         parser.error("Use 1-8 letters or digits for --seed.")
-    if (args.seed or args.stake or args.result or args.allow_joker_upgrades is not None) and not args.headless:
-        parser.error("Seed, result and Joker upgrade overrides require --headless.")
+    if (args.seed or args.stake or args.result or args.resume or args.allow_joker_upgrades is not None) and not args.headless:
+        parser.error("Seed, result, resume and Joker upgrade overrides require --headless.")
     bridge_dir = args.bridge_dir
     if args.model_session:
         if args.headless or not bridge_dir or not args.parent_pid or not re.fullmatch(r"\d+-\d+-\d+", args.model_session):
@@ -389,7 +399,7 @@ if __name__ == "__main__":
             config = Path(os.environ["APPDATA"]) / "Balatro" / "balatro-model.dat"
             if config.exists():
                 allowed = read_settings(config)[-1]
-        headless = HeadlessGame(args.game, args.seed, args.result, allowed, args.stake or 1)
+        headless = HeadlessGame(args.game, args.seed, args.result, allowed, args.stake or 1, args.resume)
     try:
         # FastMCP wraps and closes its stdout buffer. Keep the original stream
         # available for the bundled interpreter's final flush.

@@ -136,10 +136,11 @@ end
 """
 
 
-def make_save(folder):
-    ident = "bp-full-" + uuid.uuid4().hex
+def make_save(folder, ident=None, fresh=True):
+    ident = ident or "bp-full-" + uuid.uuid4().hex
     save = Path(os.environ["APPDATA"]) / ident
-    shutil.copytree(root / "template", save / "1")
+    if fresh or not (save / "1").exists():
+        shutil.copytree(root / "template", save / "1", dirs_exist_ok=True)
     (folder / "identity.txt").write_text(ident)
     return ident, save
 
@@ -170,10 +171,26 @@ def fixture():
                 if n == "engine/headless.lua":
                     data = data.replace(
                         b"get_compressed, compress_and_save, remove_save = noop, noop, noop",
-                        b"local read_save=get_compressed\n    get_compressed=function(p) if p=='1/profile.jkr' or p=='1/meta.jkr' then return read_save(p) end end\n    compress_and_save,remove_save=noop,noop",
+                        b"local read_save=get_compressed\n"
+                        b"    get_compressed=function(p) if p=='1/profile.jkr' or p=='1/meta.jkr' or p=='1/save.jkr' then return read_save(p) end end\n"
+                        b"    compress_and_save,remove_save=noop,noop",
                     )
                     data = data.replace(
-                        b"G:start_up()", b"G:start_up()\n    bench_verify()"
+                        b"G:start_up()",
+                        b"G:start_up()\n"
+                        b"    bench_verify()\n"
+                        b"    G.F_NO_SAVING = false\n"
+                        b"    if G.SAVE_MANAGER and G.SAVE_MANAGER.thread then G.SAVE_MANAGER.thread:start(2) end",
+                    )
+                    data = data.replace(
+                        b"G:start_run({seed = seed, stake = stake})",
+                        b"local benchmark_resume = os.getenv('BALATRO_RESUME') == '1'\n"
+                        b"    if benchmark_resume then\n"
+                        b"        local saved = get_compressed(G.SETTINGS.profile..'/save.jkr')\n"
+                        b"        if saved then G:start_run({savetext = STR_UNPACK(saved)}) else G:start_run({seed = seed, stake = stake}) end\n"
+                        b"    else\n"
+                        b"        G:start_run({seed = seed, stake = stake})\n"
+                        b"    end",
                     )
                 out.writestr(n, data)
     (runtime / "BenchGame.exe").write_bytes(prefix + mem.getvalue())
@@ -218,8 +235,8 @@ def gui(
     return json.loads((folder / "terminal.json").read_text())
 
 
-def claude(folder, effort):
-    ident, _ = make_save(folder)
+def claude(folder, effort, ident=None, resume=False):
+    ident, _ = make_save(folder, ident=ident, fresh=not resume)
     config = {
         "mcpServers": {
             "balatro-headless": {
@@ -241,6 +258,8 @@ def claude(folder, effort):
             }
         }
     }
+    if resume:
+        config["mcpServers"]["balatro-headless"]["args"].append("--resume")
     write(folder / "mcp.json", config)
     local_token = uuid.uuid4().hex
 
@@ -325,6 +344,15 @@ def claude(folder, effort):
     }
     env.pop("ANTHROPIC_API_KEY", None)
     env.pop("DEEPSEEK_API_KEY", None)
+    system_prompt = (
+        "You are playing Balatro. Call mcp__balatro-headless__get_state for the "
+        "table and rules. Use only your Balatro tools. Continue until ante 8 victory "
+        "or game over."
+    )
+    if resume:
+        system_prompt += (
+            " This run was resumed from a checkpoint; get_state returns the resumed table."
+        )
     cmd = [
         str(cli),
         "--bare",
@@ -340,7 +368,7 @@ def claude(folder, effort):
         "--effort",
         effort,
         "--system-prompt",
-        "You are playing Balatro. First call mcp__balatro-headless__get_state for the table and rules. Play the current game using only your Balatro tools. Plan internally, then call a game tool directly. Use the returned table to choose your next action. Continue until ante 8 victory or game over.",
+        system_prompt,
         "-p",
         "--no-session-persistence",
         "--verbose",
@@ -389,9 +417,19 @@ def group(mode, effort, rep):
         if f.exists():
             continue
         f.mkdir()
+        ident = None
+        ident_path = target / "identity.txt"
+        if ident_path.exists():
+            ident = ident_path.read_text(encoding="utf-8").strip() or None
+        save_path = Path(os.environ["APPDATA"]) / ident / "1/save.jkr" if ident else None
+        resume = bool(save_path and save_path.exists())
         before = time.time()
         try:
-            data = gui(f, effort, key) if mode == "F8" else claude(f, effort)
+            data = (
+                gui(f, effort, key)
+                if mode == "F8"
+                else claude(f, effort, ident=ident, resume=resume)
+            )
             if data["outcome"] not in ("lost", "won"):
                 raise ValueError("unfinished game")
             profile = (f / "verified-profile.txt").read_text()
@@ -404,6 +442,7 @@ def group(mode, effort, rep):
                     effort=effort,
                     rep=rep,
                     attempt=attempt,
+                    resumed=resume,
                     language="zh_CN",
                     seconds=time.time() - before,
                     started=before,
@@ -417,6 +456,15 @@ def group(mode, effort, rep):
         except Exception as e:  # noqa: BLE001 -- isolate technical failures to this sample.
             write(f / "error.json", {"error": str(e), "duration": time.time() - before})
             emit(f"{target.name} attempt {attempt}: {str(e)[:160]}")
+            if mode != "F8":
+                try:
+                    attempt_ident = (f / "identity.txt").read_text(
+                        encoding="utf-8"
+                    ).strip()
+                except FileNotFoundError:
+                    attempt_ident = None
+                if attempt_ident:
+                    ident_path.write_text(attempt_ident, encoding="utf-8")
             if attempt == 1:
                 time.sleep(8)
 

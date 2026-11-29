@@ -58,9 +58,9 @@ async def play(command, seed, report, shop, tarot_first=None, upgrades=False):
             assert "pack3=Death" in opened and "select_hand" in opened
             if tarot_first:
                 preview = await call("choose", target="pack3")
-                assert "needs 2 hand target(s); selected: 0" in preview and "Use unavailable for pack3" in preview
+                assert "needs 2 hand target(s); selected: 0" in preview and "Use is unavailable for pack3" in preview
                 one = await call("choose", target="hand2")
-                assert "selected: 1" in one and "Use unavailable for pack3" in one
+                assert "selected: 1" in one and "Use is unavailable for pack3" in one
                 cleared = await call("select_hand", cards=[])
                 assert "selected: 0" in cleared
             selected = await call("select_hand", cards=[1, 2])
@@ -80,7 +80,7 @@ async def play(command, seed, report, shop, tarot_first=None, upgrades=False):
             await call("choose", target="shop1")
             purchase = await call("choose", target="buy")
             assert "joker1=Jolly Joker" in purchase and "$7 Ante" in purchase
-            assert "(rarity: Common)" in purchase and "Sellable Jokers: joker1." in purchase
+            assert "(rarity: Common)" in purchase and "Jokers with a sell button: joker1." in purchase
             if upgrades:
                 assert "upgrade_mode=" in purchase and "confirm_upgrade" in purchase
                 await call("choose", target="upgrade_mode")

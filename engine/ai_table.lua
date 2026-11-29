@@ -223,7 +223,7 @@ local function pack_hint(targets)
                     return hint.." Ready: choose('"..key.."') to use "..slot.."."
                 end
             end
-            return hint.." Use unavailable for "..slot..". Check its target count or other effect requirements; you can change cards or choose('skip_pack')."
+            return hint.." Use is unavailable for "..slot.." (target count or effect requirements not met). Available actions: change the selected cards or choose('skip_pack')."
         end
     end
     return hint.." Then choose its enabled use button."
@@ -262,6 +262,13 @@ function V.snapshot(frame)
             if #group > 0 then lines[#lines+1] = table.concat(group, "; ") end
             if #movable > 1 then reorder_rows[#reorder_rows+1] = table.concat(movable, ",") end
         end
+    end
+    if G.jokers and G.jokers.config and not G.OVERLAY_MENU then
+        local used = #G.jokers.cards
+        local limit = G.jokers.config.card_limit or 0
+        local free = math.max(0, limit - used)
+        lines[#lines+1] = string.format("Jokers: %d/%d (%s)", used, limit,
+            free > 0 and (free.." free") or "full, 0 free")
     end
     local page_cards = 0
     for _, node in ipairs(G.DRAW_HASH) do
@@ -308,10 +315,22 @@ function V.snapshot(frame)
         lines[#lines+1] = "reorder(source,destination) within a row: "..table.concat(reorder_rows, " | ")
     end
     if #sellable > 0 then
-        lines[#lines+1] = "Sellable Jokers: "..table.concat(sellable, ",")..". Select one with choose, then choose its listed sell button."
+        lines[#lines+1] = "Jokers with a sell button: "..table.concat(sellable, ",")..". Choose the Joker, then its sell button to sell."
     end
     if not G.OVERLAY_MENU and targets.pack1 and (G.STATE == G.STATES.TAROT_PACK or G.STATE == G.STATES.SPECTRAL_PACK) then
         lines[#lines+1] = pack_hint(targets)
+    end
+    if not G.OVERLAY_MENU and targets.pack1 and G.pack_cards then
+        local joker_pack = false
+        for _, card in ipairs(G.pack_cards.cards) do
+            if card.ability and card.ability.set == "Joker" then joker_pack = true; break end
+        end
+        if joker_pack and G.jokers and G.jokers.config
+            and #G.jokers.cards >= G.jokers.config.card_limit then
+            lines[#lines+1] = "This is a Joker pack. The Joker slots are full ("..
+                #G.jokers.cards.."/"..G.jokers.config.card_limit..
+                "); take is unavailable while no Joker slot is free."
+        end
     end
     if G.STATE == G.STATES.SELECTING_HAND and not G.OVERLAY_MENU then
         local can_discard = G.GAME.current_round.discards_left > 0

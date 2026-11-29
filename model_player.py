@@ -448,15 +448,12 @@ async def play_table(server, rules, endpoint, model, key, log, effort="high"):
     descriptions = [{"name":t.name, "description":t.description, "input_schema":t.inputSchema}
                     for t in tools if t.name != "get_state"]
     actions.discard("get_state")
-    instructions = (rules.removeprefix("Start with get_state. ") + "\nPlay the current Balatro run through the listed game actions. Continue the current run until "
-              "defeat or ante 8 victory. Start a new run only from the initial main menu. "
-              'You have the conversation and tool results from this run. Carry your strategy forward. '
-              'The driver supplies a fresh table on takeover and after moves. Use the latest table for current slots and controls. '
-              'When cash_out is available, use choose("cash_out") to collect the reward and advance. '
+    instructions = (rules.removeprefix("Start with get_state. ") + "\nThe current Balatro run uses the listed game actions and continues until defeat or ante 8 victory; a new run starts only from the initial main menu. "
+              'The conversation and tool results from this run are in the context. '
+              'The driver supplies a fresh table on takeover and after moves; the latest table contains the current slots and controls. '
+              'cash_out collects a cleared blind\'s reward and advances. '
               'The player watches the board; ordinary assistant text is not displayed. '
-              'Plan internally, then respond directly with a tool call. Omit commentary, explanations and summaries. '
-              'Call exactly one game tool per decision, using the named targets in the current table. '
-              'Wait for the updated table before choosing another action.')
+              'One game tool call is processed per decision, using targets named in the current table; each call returns the updated table.')
 
     async def call(name, args):
         started = time.perf_counter()

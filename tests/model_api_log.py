@@ -133,8 +133,8 @@ class ModelLogTest(unittest.IsolatedAsyncioTestCase):
             server = SimpleNamespace(list_tools=AsyncMock(return_value=[tool]), call_tool=call)
             def respond(request):
                 body = json.loads(request.content)
-                self.assertEqual(body["system"].count("Play the current Balatro run"), 1)
-                self.assertNotIn("Play the current Balatro run", json.dumps(body["messages"]))
+                self.assertEqual(body["system"].count("The current Balatro run"), 1)
+                self.assertNotIn("The current Balatro run", json.dumps(body["messages"]))
                 requests.append(body["messages"])
                 if len(requests) in (2, 3, 4):
                     return httpx.Response(401)
